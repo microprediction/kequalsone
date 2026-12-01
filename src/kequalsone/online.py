@@ -56,18 +56,22 @@ def running_channels(q_in, x_in, fast=0.1, slow=0.02):
 
 
 def correct(corr, q_next, ch, s):
-    """The corrector's affine adjustment of the base quantiles: q50 + exp(dw) (q - q50) + dl (q90 - q10). ``s`` is the
-    context scale the summary features are expressed in."""
+    """The corrector's adjustment of the base quantiles: q50 + exp(dw) (q - q50) + dl (q90 - q10), plus, for a corrector with
+    21 extra outputs, a per-level offset in units of (q90 - q10) with the result re-sorted (shape changes, not only affine).
+    ``s`` is the context scale the summary features are expressed in."""
     med = q_next[:, 10]
     w = torch.clamp(q_next[:, 18] - q_next[:, 2], min=1e-12)
     summary = torch.stack([med / s, torch.log(w / s), (q_next[:, 20] - q_next[:, 0]) / w], 1)
-    dl, dw = corr(torch.cat([ch, summary], 1)).unbind(1)
-    dw = torch.clamp(dw, -3.0, 3.0)
-    return med[:, None] + torch.exp(dw)[:, None] * (q_next - med[:, None]) + (dl * w)[:, None]
+    out = corr(torch.cat([ch, summary], 1))
+    dl, dw = out[:, 0], torch.clamp(out[:, 1], -3.0, 3.0)
+    q = med[:, None] + torch.exp(dw)[:, None] * (q_next - med[:, None]) + (dl * w)[:, None]
+    if out.shape[1] > 2:
+        q = torch.sort(q + torch.clamp(out[:, 2:23], -3.0, 3.0) * w[:, None], dim=1).values
+    return q
 
 
-def make_corrector(hidden=64):
-    corr = nn.Sequential(nn.Linear(NCH + 3, hidden), nn.GELU(), nn.Linear(hidden, 2)).double()
+def make_corrector(hidden=64, per_level=False):
+    corr = nn.Sequential(nn.Linear(NCH + 3, hidden), nn.GELU(), nn.Linear(hidden, 23 if per_level else 2)).double()
     nn.init.zeros_(corr[-1].weight); nn.init.zeros_(corr[-1].bias)
     return corr
 
@@ -76,10 +80,10 @@ class SelfEvalFM(nn.Module):
     """Self-evaluation around a FROZEN forecaster whose quantiles are supplied: q_pos (B, P+1, 21) holds its forecasts for the
     last P in-window positions and for the next value. Only the corrector has parameters."""
 
-    def __init__(self, ctx=128, hidden=64, fast=0.1, slow=0.02):
+    def __init__(self, ctx=128, hidden=64, fast=0.1, slow=0.02, per_level=False):
         super().__init__()
         self.ctx, self.fast, self.slow = ctx, fast, slow
-        self.corr = make_corrector(hidden)
+        self.corr = make_corrector(hidden, per_level)
 
     def forward(self, x, q_pos, y=None):
         q_in, q_next = q_pos[:, :-1], q_pos[:, -1]

@@ -91,7 +91,7 @@ def main():
     torch.manual_seed(SEED); rng = np.random.default_rng(SEED)
     D = Data(CACHE)
     os.makedirs(OUT, exist_ok=True)
-    m = O.SelfEvalFM(CTX)
+    m = O.SelfEvalFM(CTX, per_level=os.environ.get("FMSE_PER_LEVEL", "0") == "1")   # 1: per-quantile offsets as well
     opt = torch.optim.AdamW(m.parameters(), lr=LR, weight_decay=1e-4)
     print(f"[fmse] cache {CACHE}: {len(D.cands)} series ({len(D.train)} train, {len(D.dev)} dev), {len(D.y)} cached positions; "
           f"corrector params {sum(p.numel() for p in m.parameters())}", flush=True)
