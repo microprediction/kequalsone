@@ -1,0 +1,6 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+weekly:econ,Palin(q21),400,90,273,37,0.0745,-0.0605,0.2454,0.9880
+weekly:econ,Timestral-28M(q21),400,214,171,15,0.2920,0.1147,0.5138,0.9428
+weekly:econ,Timestral-28M-fd0(q21),400,193,191,16,0.2753,0.0724,0.4727,0.9352
+weekly:econ,Timestral-28M-fd0.5(q21),400,188,195,17,0.2693,0.0948,0.4578,0.9394
+weekly:econ,Timestral-28M-fd1.5(q21),400,139,234,27,0.1754,-0.0200,0.4042,1.0250

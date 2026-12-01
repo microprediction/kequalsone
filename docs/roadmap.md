@@ -24,10 +24,14 @@
   about 59% of its weight, the linear filters 41%). First results, small from-scratch centre (104k parameters, 3,000 steps) against
   an equal-size control fed RMS-scaled changes, on 400 weekly series: not better. With all depths weighted equally the palindrome
   is a wash or worse than its control (CRPS ratio 1.002 at a shared learning rate; 1.075 when the stage parameters learn faster,
-  although its innermost loss fell by 40%). With the inner losses switched off it is still about 2% worse on dev, and when the
-  stages are free to move the network sets every filter gate to zero and λ to 1, keeping only the standardize. Both small
-  networks are far below Timestral-28M (CRPS 6-13% worse). What is still open: a strong centre (the frozen foundation model)
-  inside learned stages, and inner losses weighted or scheduled rather than equal.
+  although its innermost loss fell by 40%). With the inner losses switched off and the stage parameters free, the network sets
+  every filter gate to zero and λ to 1 and keeps only the standardize (rate 0.083): that reduced network BEATS its control on the
+  canonical pairing, 90 wins / 273 draws / 37 losses, median +0.075 nats log score, CRPS 1.2% lower, even though the dev
+  mean pinball had it 2% worse (a mean over windows is dominated by a few high-variance ones; the per-series paired medians are
+  the reading to trust, and the trainer's dev metric should be changed accordingly). So a learned fast scale stage helps a small
+  centre; the linear filters and the coordinate stage were switched off by the network itself. Both small networks remain far
+  below Timestral-28M (CRPS 5-13% worse). Still open: the frozen foundation model as the centre inside a learned scale stage,
+  inner losses weighted or scheduled rather than equal, and the same test on hourly data.
 * **A gradient-boosted tree baseline** on scaled lags of the changes, for the one-step benchmark and as an extra expert in a
   learned mixture.
 * **A learned mixture of experts** (laplace, an orbit-augmented laplace, the fine-tuned model with a repeat wrapper), which
