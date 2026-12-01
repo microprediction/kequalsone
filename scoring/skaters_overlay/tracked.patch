@@ -1,8 +1,8 @@
 diff --git a/.gitignore b/.gitignore
-index 49a3277..46dc34a 100644
+index 49a3277..61965e1 100644
 --- a/.gitignore
 +++ b/.gitignore
-@@ -289,3 +289,8 @@ papers/stronger-benchmark/*.blg
+@@ -289,3 +289,11 @@ papers/stronger-benchmark/*.blg
  papers/stronger-benchmark/*.out
  benchmarks/learned_ckpt/
  benchmarks/data/giftpre/
@@ -11,8 +11,11 @@ index 49a3277..46dc34a 100644
 +benchmarks/warp_runs/
 +benchmarks/gbt_heads/
 +benchmarks/gbt_train.log
++benchmarks/vn_runs/
++benchmarks/vn_cache.log
++benchmarks/vn_heads/
 diff --git a/benchmarks/arm_adapters.py b/benchmarks/arm_adapters.py
-index 7dd2eaf..0b2a9b0 100644
+index e64c976..a1aff58 100644
 --- a/benchmarks/arm_adapters.py
 +++ b/benchmarks/arm_adapters.py
 @@ -315,13 +315,25 @@ def tirex2_dists(ch, h=1, recon=None):
@@ -65,7 +68,7 @@ index 7dd2eaf..0b2a9b0 100644
      levels = np.asarray(model.forecast(values[:1, None, :], prediction_length=1,
                                         symmetric_averaging=False,
                                         clip_nonnegative=False).quantile_levels, dtype=float)
-@@ -2201,17 +2219,18 @@ def tabby_dists(ch, h=1, variant="Pretrain", arm="q9", recon=None):
+@@ -2217,17 +2235,18 @@ def tabby_dists(ch, h=1, variant="Pretrain", arm="q9", recon=None):
  _Q9_IN_21 = [LEVELS21.index(p) for p in LEVELS9]
  
  
@@ -87,22 +90,32 @@ index 7dd2eaf..0b2a9b0 100644
          spacing = float(os.environ.get("FM_Q_SPACING", "0.5"))
          if levels == "q9":
              return [fixed_bandwidth_quantile_dist(
-@@ -2224,6 +2243,207 @@ def timestral_dists(ch, h=1, size="28M", levels="q9"):
+@@ -2240,6 +2259,233 @@ def timestral_dists(ch, h=1, size="28M", levels="q9"):
          print(f"  timestral failed: {e}", flush=True); return None
  
  
 +# ---- fractionally differenced input: a continuum between levels (d=0) and changes (d=1) ---------
-+# transform.fractional_difference(d) applies (1-B)^d to the LEVELS. Because the changes are D = (1-B) L, that equals
-+# (1-B)^(d-1) D, a fractional cumulative sum of the changes with weights pi_0 = 1, pi_j = pi_{j-1} (j-1+a)/j, a = 1-d
-+# (d=1: pi = (1, 0, 0, ...) so the change itself; d=0: pi = 1, the running level up to the window). So the view needs only the
-+# changes. The view's next value is y'_t = D_t + s_t with s_t = sum_{j>=1} pi_j D_{t-j} known at the origin, so the next CHANGE is
-+# y'_t - s_t: an exact shift, and quantiles commute with it. h=1 only; same reconstruction and scoring as every other arm.
-+_FD_WINDOW = int(os.environ.get("FD_WINDOW", "64"))
++# transform.fractional_difference(d) applies (1-B)^d to the LEVEL: y'_t = sum_j w_j L_{t-j} with w_0 = 1, w_j = w_{j-1} (j-1-d)/j
++# (d=1: the change itself; d=0: the level). The level is the ACTUAL one from the source file (LEVEL_PATH, in the units of the
++# changes, so the log level for a log-differenced series), and the filter runs over the whole history. An earlier version built
++# the view from the changes with the filter truncated at 64 terms, so its "d=0" was L_t - L_{t-64}, a lag-64 difference of the
++# level and not the level; every level-view result from before 2026-12-01 is about that series.
++# The view's next value is y'_t = D_t + s_t with s_t = y'_t - D_t known at the origin (it needs L_{t-1} and earlier only), so the
++# next CHANGE is y'_t - s_t: an exact shift, and quantiles commute with it. h=1 only; same reconstruction and scoring as every arm.
++_FD_WINDOW = int(os.environ.get("FD_WINDOW", "0"))          # terms of the filter; 0 = the whole history
++
++
++def fd_weights(d, window):
++    """Weights of (1-B)^d: w_0 = 1, w_j = w_{j-1} (j - 1 - d) / j, ``window`` terms."""
++    w = [1.0]
++    for j in range(1, window):
++        w.append(w[-1] * (j - 1 - d) / j)
++    return np.asarray(w)
 +
 +
 +def frac_weights(d, window=None):
-+    """pi weights of (1-B)^(d-1), truncated at ``window`` terms (pi[0] = 1)."""
-+    window = window or _FD_WINDOW
++    """pi weights of (1-B)^(d-1) (pi[0] = 1): the filter from the changes to the view, for the diagnostics and tests."""
++    window = window or _FD_WINDOW or 1000
 +    a = 1.0 - d
 +    pi = [1.0]
 +    for j in range(1, window):
@@ -110,13 +123,26 @@ index 7dd2eaf..0b2a9b0 100644
 +    return np.asarray(pi)
 +
 +
-+def frac_view(ch, d, window=None):
-+    """(y', s): the fractionally integrated changes and the known shift at every index; y' = ch + s elementwise.
-+    Early indices use the history they have (a truncated sum)."""
++def level_series(ch):
++    """The level path in the units of the changes (the log level for a log-differenced series), lev[i] = the level AFTER
++    change i: the actual file levels when run_arm set LEVEL_PATH and LEVEL_ANCHOR, else the cumulative sum of the changes
++    from zero (an unknown constant offset, which a model's normalisation does see)."""
 +    c = np.asarray(ch, dtype=float)
-+    pi = frac_weights(d, window)
-+    full = np.convolve(c, pi)[:len(c)]              # y'_t = sum_j pi_j c_{t-j}
-+    return full, full - c
++    n = len(c)
++    if LEVEL_PATH is not None and LEVEL_ANCHOR is not None and len(LEVEL_PATH) >= n + 1:
++        lev = np.asarray(LEVEL_PATH[-n:], dtype=float)
++        return np.log(lev) if LEVEL_ANCHOR[1] else lev
++    return np.cumsum(c)
++
++
++def frac_view(ch, d, window=None, levels=None):
++    """(y', s): the (1-B)^d view of the level at every index and the known shift; y' = ch + s elementwise, so the next
++    change is y' - s. ``levels`` overrides level_series(ch)."""
++    c = np.asarray(ch, dtype=float)
++    n = len(c)
++    lev = np.asarray(levels, dtype=float) if levels is not None else level_series(c)
++    view = np.convolve(lev, fd_weights(d, window or _FD_WINDOW or n))[:n]
++    return view, view - c
 +
 +
 +def timestral_frac_dists(ch, h=1, size="28M", d=0.5, ckpt=None):
@@ -129,7 +155,10 @@ index 7dd2eaf..0b2a9b0 100644
 +        n = len(yv); start = n - TEST
 +        ctx = torch.stack([torch.tensor(yv[t - CTX:t], dtype=torch.float32) for t in range(start, n)])
 +        q = np.asarray(timestral_quantiles_from_contexts(ctx, h=1, size=size, ckpt=ckpt), dtype=float)
-+        q = q - shift[start:n, None]                 # next change = view quantile - known shift
++        # next change = view quantile - known shift. The model ran in float32, so a forecast of "no change" comes back as
++        # the float32 rounding of the view; the shift is rounded the same way (as _level_q_to_change does for the last level).
++        s32 = shift[start:n].astype(np.float32).astype(float)
++        q = q - s32[:, None]
 +        spacing = float(os.environ.get("FM_Q_SPACING", "0.5"))
 +        return [fixed_bandwidth_quantile_dist(LEVELS21, row, spacing_multiplier=spacing) for row in q]
 +    except Exception as e:                           # noqa: BLE001
@@ -295,7 +324,7 @@ index 7dd2eaf..0b2a9b0 100644
  _flowstate = None
  def flowstate_dists(ch, h=1, recon=None):
      """flowstate (IBM research checkpoint, SSM + functional-basis decoder):
-@@ -3847,6 +4067,63 @@ def make_registry(h=1):
+@@ -3863,6 +4109,68 @@ def make_registry(h=1):
          "Timestral-28M(q21)":  lambda ch: timestral_dists(ch, h, "28M", "q21"),
          "Timestral-123M(q21)": lambda ch: timestral_dists(ch, h, "123M", "q21"),
          "Timestral-209M(q21)": lambda ch: timestral_dists(ch, h, "209M", "q21"),
@@ -308,6 +337,11 @@ index 7dd2eaf..0b2a9b0 100644
 +        **{f"Timestral-{sz}-ft({tag})-fd{dd}(q21)": (lambda ch, sz=sz, p=path, dd=dd: timestral_frac_dists(ch, h, sz, float(dd), ckpt=p))
 +           for sz, tag, path in TIMESTRAL_FT for dd in ("0", "0.25", "0.5", "0.75", "1.25", "1.5")},
 +        # the "will repeat" side channel (spike-and-slab at the previous value) on the 28M arms
++        # chains of skaters transforms around the model (chain_arm.py): Chain(a>b)(q21), depth <= 3 over chain_arm.OPS
++        **{f"Chain({'>'.join(c)})(q21)": (lambda ch, c=c: __import__("chain_arm").chain_dists(ch, c, h))
++           for c in __import__("chain_ops").chain_names(3)},
++        "ViewMean(q21)": lambda ch: __import__("viewnet").viewmean_dists(ch, h),       # the views as layer 1; consensus only
++        "ViewNet(q21)": lambda ch: __import__("viewnet").viewnet_dists(ch, h),         # + learned residual head (viewnet_train.py)
 +        "GBT(q21)": lambda ch: gbt_dists(ch, h),
 +        "GBT(q21)+rep": rep_wrap(lambda ch: gbt_dists(ch, h), h),
 +        "Timestral-28M(q21)+rep": rep_wrap(lambda ch: timestral_dists(ch, h, "28M", "q21"), h),
@@ -360,7 +394,7 @@ index 7dd2eaf..0b2a9b0 100644
          # vendor's sign-flip averaging as a named ablation
          "t0-gamma(q21)":     lambda ch: t0_dists(ch, h, "q21"),
 diff --git a/benchmarks/run_arm.py b/benchmarks/run_arm.py
-index 48356f0..766706e 100644
+index 5c88a61..74629ad 100644
 --- a/benchmarks/run_arm.py
 +++ b/benchmarks/run_arm.py
 @@ -71,6 +71,7 @@ ARM_MAX = int(os.environ.get("ARM_MAX", 0))
@@ -383,6 +417,16 @@ index 48356f0..766706e 100644
      if ARM_MAX:
          series = series[:ARM_MAX]
      series = [(j, x) for j, x in enumerate(series) if j % NSHARD in SHARDS]
+@@ -112,7 +118,8 @@ def main():
+     # change series ends on, read only when a levels-fed arm is requested
+     anchors = {}
+     apath = os.path.join(_PREDS, f"_levels_{ARM}.jsonl")
+-    if any("(levels" in m for m in METHODS) and os.path.exists(apath):
++    # also the fractional-view (-fd), chain and view arms: they build their input from the actual level
++    if any(("(levels" in m) or ("-fd" in m) or m.startswith(("Chain(", "View")) for m in METHODS) and os.path.exists(apath):
+         with open(apath) as fh:
+             for line in fh:
+                 r = json.loads(line)
 diff --git a/benchmarks/summarize_canonical.py b/benchmarks/summarize_canonical.py
 index 92d21dc..6675ccd 100644
 --- a/benchmarks/summarize_canonical.py
