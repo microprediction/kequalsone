@@ -15,7 +15,7 @@ index 49a3277..61965e1 100644
 +benchmarks/vn_cache.log
 +benchmarks/vn_heads/
 diff --git a/benchmarks/arm_adapters.py b/benchmarks/arm_adapters.py
-index e64c976..a1aff58 100644
+index e64c976..9eb0f9e 100644
 --- a/benchmarks/arm_adapters.py
 +++ b/benchmarks/arm_adapters.py
 @@ -315,13 +315,25 @@ def tirex2_dists(ch, h=1, recon=None):
@@ -324,7 +324,7 @@ index e64c976..a1aff58 100644
  _flowstate = None
  def flowstate_dists(ch, h=1, recon=None):
      """flowstate (IBM research checkpoint, SSM + functional-basis decoder):
-@@ -3863,6 +4109,68 @@ def make_registry(h=1):
+@@ -3863,6 +4109,71 @@ def make_registry(h=1):
          "Timestral-28M(q21)":  lambda ch: timestral_dists(ch, h, "28M", "q21"),
          "Timestral-123M(q21)": lambda ch: timestral_dists(ch, h, "123M", "q21"),
          "Timestral-209M(q21)": lambda ch: timestral_dists(ch, h, "209M", "q21"),
@@ -340,6 +340,9 @@ index e64c976..a1aff58 100644
 +        # chains of skaters transforms around the model (chain_arm.py): Chain(a>b)(q21), depth <= 3 over chain_arm.OPS
 +        **{f"Chain({'>'.join(c)})(q21)": (lambda ch, c=c: __import__("chain_arm").chain_dists(ch, c, h))
 +           for c in __import__("chain_ops").chain_names(3)},
++        # the palindrome network and its equal-size control (palin_arm.py; heads from kequalsone training/palindrome_train.py)
++        "Palin(q21)": lambda ch: __import__("palin_arm").palin_dists(ch, h, "palin"),
++        "PalinCtl(q21)": lambda ch: __import__("palin_arm").palin_dists(ch, h, "control"),
 +        "ViewMean(q21)": lambda ch: __import__("viewnet").viewmean_dists(ch, h),       # the views as layer 1; consensus only
 +        "ViewNet(q21)": lambda ch: __import__("viewnet").viewnet_dists(ch, h),         # + learned residual head (viewnet_train.py)
 +        "GBT(q21)": lambda ch: gbt_dists(ch, h),

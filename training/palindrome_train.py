@@ -35,6 +35,8 @@ LR = float(os.environ.get("PAL_LR", 1e-3))
 EVAL_EVERY = int(os.environ.get("PAL_EVAL", 100))
 SEED = int(os.environ.get("PAL_SEED", 0))
 OUT = os.path.join(HERE, "runs", "palin", TAG)
+# PAL_LOSS_W="C:0,B:0,A:0,X:1" weights the per-depth losses (default 1 each): X alone switches the deep supervision off
+LOSS_W = {kv.split(":")[0]: float(kv.split(":")[1]) for kv in os.environ.get("PAL_LOSS_W", "").split(",") if kv}
 L = WARM + CTX
 torch.set_num_threads(int(os.environ.get("PAL_THREADS", 6)))
 
@@ -119,7 +121,7 @@ def main():
         for k, m in models.items():
             m.train()
             ls = losses(m, X, Y)
-            loss = sum(ls.values()) / len(ls)
+            loss = sum(LOSS_W.get(n, 1.0) * v for n, v in ls.items()) / sum(LOSS_W.get(n, 1.0) for n in ls)
             opts[k].zero_grad(); loss.backward()
             torch.nn.utils.clip_grad_norm_(m.parameters(), 5.0)
             opts[k].step()

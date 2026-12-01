@@ -17,10 +17,17 @@
   changes, so it was a lag-64 difference; the large penalty it showed was an artifact and is withdrawn. The same idea applies
   to other monotone and shift-type transformations; the chain sweep found that the linear filters commute exactly, so order
   only matters for scale and coordinate stages.
-* **A palindromic network built from skaters' transforms.** Forward stages A, B, C (a gated bank of commuting linear filters,
-  a scale stage, a monotone coordinate stage) around a central predictor, then the exact inverses C⁻¹, B⁻¹, A⁻¹ with tied
-  parameters; the target is transformed on the way in so each depth has its own loss. Laplace's own pool weights on weekly
-  changes motivate the stage types: scale and coordinate stages carry about 59% of its weight, the linear filters 41%.
+* **A palindromic network built from skaters' transforms** (`src/kequalsone/palindrome.py`, `training/palindrome_train.py`).
+  Forward stages A, B, C (a gated bank of commuting linear filters, a standardize stage, a Yeo-Johnson coordinate stage) around a
+  central predictor, then the exact inverses C⁻¹, B⁻¹, A⁻¹ with tied parameters; the target is transformed on the way in so each
+  depth has its own loss. Laplace's own pool weights on weekly changes motivate the stage types (scale and coordinate stages carry
+  about 59% of its weight, the linear filters 41%). First results, small from-scratch centre (104k parameters, 3,000 steps) against
+  an equal-size control fed RMS-scaled changes, on 400 weekly series: not better. With all depths weighted equally the palindrome
+  is a wash or worse than its control (CRPS ratio 1.002 at a shared learning rate; 1.075 when the stage parameters learn faster,
+  although its innermost loss fell by 40%). With the inner losses switched off it is still about 2% worse on dev, and when the
+  stages are free to move the network sets every filter gate to zero and λ to 1, keeping only the standardize. Both small
+  networks are far below Timestral-28M (CRPS 6-13% worse). What is still open: a strong centre (the frozen foundation model)
+  inside learned stages, and inner losses weighted or scheduled rather than equal.
 * **A gradient-boosted tree baseline** on scaled lags of the changes, for the one-step benchmark and as an extra expert in a
   learned mixture.
 * **A learned mixture of experts** (laplace, an orbit-augmented laplace, the fine-tuned model with a repeat wrapper), which
