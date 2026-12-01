@@ -33,16 +33,75 @@ def _pit(q, y):
     return u
 
 
+NCH = 10
+
+
+def running_channels(q_in, x_in, fast=0.1, slow=0.02):
+    """Running summaries at the END of the window from the in-window forecasts q_in (B, P, 21) of x_in (B, P): EWMAs at two
+    rates of (u - 1/2), (u - 1/2)^2 - 1/12, the standardised error e and |e|, plus the last u - 1/2 and e. (B, NCH)."""
+    B, P, _ = q_in.shape
+    u = torch.stack([_pit(q_in[:, p], x_in[:, p]) for p in range(P)], 1)                     # (B, P)
+    width = torch.clamp(q_in[:, :, 18] - q_in[:, :, 2], min=1e-12)                             # q90 - q10
+    e = torch.clamp((x_in - q_in[:, :, 10]) / width, -10.0, 10.0)
+    du = u - 0.5
+    out = []
+    for f in (du, du * du - 1.0 / 12.0, e, e.abs()):
+        for rate in (fast, slow):
+            m = torch.zeros(B, dtype=q_in.dtype)
+            for p in range(P):
+                m = (1 - rate) * m + rate * f[:, p]
+            out.append(m)
+    out += [du[:, -1], e[:, -1]]
+    return torch.stack(out, 1)
+
+
+def correct(corr, q_next, ch, s):
+    """The corrector's affine adjustment of the base quantiles: q50 + exp(dw) (q - q50) + dl (q90 - q10). ``s`` is the
+    context scale the summary features are expressed in."""
+    med = q_next[:, 10]
+    w = torch.clamp(q_next[:, 18] - q_next[:, 2], min=1e-12)
+    summary = torch.stack([med / s, torch.log(w / s), (q_next[:, 20] - q_next[:, 0]) / w], 1)
+    dl, dw = corr(torch.cat([ch, summary], 1)).unbind(1)
+    dw = torch.clamp(dw, -3.0, 3.0)
+    return med[:, None] + torch.exp(dw)[:, None] * (q_next - med[:, None]) + (dl * w)[:, None]
+
+
+def make_corrector(hidden=64):
+    corr = nn.Sequential(nn.Linear(NCH + 3, hidden), nn.GELU(), nn.Linear(hidden, 2)).double()
+    nn.init.zeros_(corr[-1].weight); nn.init.zeros_(corr[-1].bias)
+    return corr
+
+
+class SelfEvalFM(nn.Module):
+    """Self-evaluation around a FROZEN forecaster whose quantiles are supplied: q_pos (B, P+1, 21) holds its forecasts for the
+    last P in-window positions and for the next value. Only the corrector has parameters."""
+
+    def __init__(self, ctx=128, hidden=64, fast=0.1, slow=0.02):
+        super().__init__()
+        self.ctx, self.fast, self.slow = ctx, fast, slow
+        self.corr = make_corrector(hidden)
+
+    def forward(self, x, q_pos, y=None):
+        q_in, q_next = q_pos[:, :-1], q_pos[:, -1]
+        x_in = x[:, -q_in.shape[1]:]
+        ch = running_channels(q_in, x_in, self.fast, self.slow)
+        s = torch.sqrt((x[:, -self.ctx:] ** 2).mean(dim=1)) + 1e-12
+        q = correct(self.corr, q_next, ch, s)
+        res = dict(qX=q, q_base=q_next, channels=ch)
+        if y is not None:
+            res["losses"] = dict(X=pinball(q, y), base=pinball(q_next, y))
+        return res
+
+
 class SelfEval(nn.Module):
-    NCH = 10
+    NCH = NCH
 
     def __init__(self, base, ctx=128, hidden=64, fast=0.1, slow=0.02):
         super().__init__()
         self.base = base
         self.ctx = ctx
         self.fast, self.slow = fast, slow
-        self.corr = nn.Sequential(nn.Linear(self.NCH + 3, hidden), nn.GELU(), nn.Linear(hidden, 2)).double()
-        nn.init.zeros_(self.corr[-1].weight); nn.init.zeros_(self.corr[-1].bias)
+        self.corr = make_corrector(hidden)
 
     # -- per-position forecasts of the base -------------------------------------------------------------------------------
     def _positions(self, x):
@@ -73,35 +132,14 @@ class SelfEval(nn.Module):
         return qX[:, :-1], qX[:, -1]
 
     def channels(self, q_in, x_in):
-        """Running summaries at the END of the window from the in-window forecasts q_in (B, P, 21) of x_in (B, P)."""
-        B, P, _ = q_in.shape
-        u = torch.stack([_pit(q_in[:, p], x_in[:, p]) for p in range(P)], 1)                     # (B, P)
-        width = torch.clamp(q_in[:, :, 18] - q_in[:, :, 2], min=1e-12)                             # q90 - q10
-        e = (x_in - q_in[:, :, 10]) / width
-        e = torch.clamp(e, -10.0, 10.0)
-        du = u - 0.5
-        feats = [du, du * du - 1.0 / 12.0, e, e.abs()]
-        out = []
-        for f in feats:
-            for rate in (self.fast, self.slow):
-                m = torch.zeros(B, dtype=q_in.dtype)
-                for p in range(P):
-                    m = (1 - rate) * m + rate * f[:, p]
-                out.append(m)
-        out += [du[:, -1], e[:, -1]]
-        return torch.stack(out, 1)                                                                  # (B, NCH)
+        return running_channels(q_in, x_in, self.fast, self.slow)
 
     def forward(self, x, y=None):
         q_in, q_next = self._positions(x)
         x_in = x[:, self.ctx:]
         ch = self.channels(q_in.detach(), x_in)                                                     # scores of past forecasts
-        med = q_next[:, 10]
-        w = torch.clamp(q_next[:, 18] - q_next[:, 2], min=1e-12)
         s = torch.sqrt((x[:, -self.ctx:] ** 2).mean(dim=1)) + 1e-12
-        summary = torch.stack([med / s, torch.log(w / s), (q_next[:, 20] - q_next[:, 0]) / w], 1)
-        dl, dw = self.corr(torch.cat([ch, summary], 1)).unbind(1)
-        dw = torch.clamp(dw, -3.0, 3.0)
-        q = med[:, None] + torch.exp(dw)[:, None] * (q_next - med[:, None]) + (dl * w)[:, None]
+        q = correct(self.corr, q_next, ch, s)
         res = dict(qX=q, q_base=q_next, q_in=q_in, channels=ch)
         if y is not None:
             res["losses"] = dict(X=pinball(q, y), base=pinball(q_next, y),
