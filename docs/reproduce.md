@@ -8,7 +8,7 @@ raw prediction stores. Each is rebuilt by a step below.
 
 | What | Pin |
 |---|---|
-| skaters (scoring pipeline) | `6210304abe677efd56db580c821223efe2d49118` (tip of `study/nn-orbit`), plus `scoring/skaters_overlay` (tracked in [skaters#421](https://github.com/microprediction/skaters/issues/421)) |
+| skaters (scoring pipeline) | `df7eeccbf99e0d35c9701a21a6ca2c3fef8c0516` (tip of `study/nn-orbit`, `df7eecc`; the overlay also applies at its earlier base `6210304`), plus `scoring/skaters_overlay` (tracked in [skaters#421](https://github.com/microprediction/skaters/issues/421)) |
 | Timestral package | `a534bdbd244d64f3d9d743f46c7bf6fc330ed4ff`, versions in `scoring/timestral_requirements.lock` |
 | Timestral-28M weights | `mistralai/Timestral-28M` at `180698bbf5a50dda3516aa6419798437fb03a430` |
 | GIFT-Eval harness | `SalesforceAIResearch/gift-eval` at `1b520f911c24e3f45d990a6dc966fadab2ba475b` |
@@ -18,13 +18,13 @@ raw prediction stores. Each is rebuilt by a step below.
 
 ```bash
 git clone https://github.com/microprediction/skaters ~/skaters && cd ~/skaters
-git fetch origin study/nn-orbit && git checkout --detach 6210304abe677efd56db580c821223efe2d49118
+git fetch origin study/nn-orbit && git checkout --detach df7eeccbf99e0d35c9701a21a6ca2c3fef8c0516
 ~/kequalsone/scoring/apply_overlay.sh                  # SKATERS=~/skaters; applies the patch and adds the new files
 uv venv .venv-timestral --python 3.12 && uv pip install -r benchmarks/timestral_requirements.lock --python .venv-timestral/bin/python
 python3 -m pytest tests/test_frac_view.py tests/test_manager_arm.py tests/test_warp_arm.py     # 12 pass
 ```
 
-The overlay was checked to apply cleanly to a fresh checkout of the pin, and those 12 tests pass there.
+The overlay was checked to apply cleanly to a fresh checkout of the pin; the 12 overlay tests and the skaters `test_pool_transforms.py` (26 tests in all) pass there, and the orbit arm runs in an environment with no scipy.
 
 ## 1. The corpus (FRED)
 
