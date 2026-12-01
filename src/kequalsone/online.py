@@ -1,0 +1,108 @@
+"""Self-evaluation: the network forecasts at every position of the window, scores its own past forecasts as it goes, and feeds
+running summaries of those scores (the analogue of laplace's running log-evidence, residual variance and PIT history) to a
+corrector that adjusts the final forecast.
+
+    base      Palindrome or Control (kequalsone.palindrome): gives, at each position t >= ctx, 21 quantiles of x_t from x_{<t}
+    channels  from the base's forecasts at positions < t and the realised x: PIT u_s and standardised error e_s, summarised by
+              EWMAs at two rates: mean(u - 1/2), mean((u - 1/2)^2) - 1/12 (dispersion: + too narrow, - too wide), mean(e),
+              mean(|e|), and the last PIT and error. Everything at t uses forecasts for positions < t only.
+    corrector zero-initialised MLP(channels, base summary) -> (location shift in width units, log width scale) applied to the
+              base's final forecast: q' = q50 + exp(dw) (q - q50) + dl (q95 - q05). Starts as the base exactly.
+
+Teacher forcing: in-window forecasts use the realised past values, as the online model would at deployment.
+"""
+from __future__ import annotations
+
+import torch
+from torch import nn
+
+from .palindrome import Centre, Control, Palindrome, pinball, LEVELS21
+
+
+def _pit(q, y):
+    """Where y falls on the 21-quantile ladder, linear between knots, flat tails at 0.01 and 0.99."""
+    lv = LEVELS21.to(q.dtype)
+    below = (q <= y[:, None]).to(q.dtype).sum(dim=1).long()                 # number of quantiles at or below y
+    k = torch.clamp(below, 1, 20)
+    q_lo, q_hi = q.gather(1, (k - 1)[:, None])[:, 0], q.gather(1, k[:, None])[:, 0]
+    p_lo, p_hi = lv[k - 1], lv[k]
+    frac = torch.clamp((y - q_lo) / torch.clamp(q_hi - q_lo, min=1e-12), 0.0, 1.0)
+    u = p_lo + frac * (p_hi - p_lo)
+    u = torch.where(below == 0, torch.full_like(u, 0.01), u)
+    u = torch.where(below == 21, torch.full_like(u, 0.99), u)
+    return u
+
+
+class SelfEval(nn.Module):
+    NCH = 10
+
+    def __init__(self, base, ctx=128, hidden=64, fast=0.1, slow=0.02):
+        super().__init__()
+        self.base = base
+        self.ctx = ctx
+        self.fast, self.slow = fast, slow
+        self.corr = nn.Sequential(nn.Linear(self.NCH + 3, hidden), nn.GELU(), nn.Linear(hidden, 2)).double()
+        nn.init.zeros_(self.corr[-1].weight); nn.init.zeros_(self.corr[-1].bias)
+
+    # -- per-position forecasts of the base -------------------------------------------------------------------------------
+    def _positions(self, x):
+        """Base quantiles for x_t, t = ctx .. T-1, from x_{<t} (B, P, 21), and for the value after the window (B, 21)."""
+        B, T = x.shape
+        base = self.base
+        if isinstance(base, Palindrome):
+            hA = base.A(x)
+            zB, mu_seq, sig_seq, mu_n, sig_n = base.B.scan(hA)
+            cC = torch.clamp(base.C(zB), -base.CLIP, base.CLIP)
+            shift = hA - x                                                       # w0 = 1: hA_t = x_t + shift_t
+            win = cC.unfold(1, self.ctx, 1)                                      # (B, T-ctx+1, ctx): window ending at t-1 -> forecast of t
+            qC = base.f(win.reshape(-1, self.ctx)).reshape(B, -1, 21)            # positions ctx .. T (the last is the next value)
+            qB = base.C.g_inv(qC)
+            mu_pos = torch.cat([mu_seq[:, self.ctx:], mu_n[:, None]], 1)
+            sig_pos = torch.cat([sig_seq[:, self.ctx:], sig_n[:, None]], 1)
+            qA = mu_pos[:, :, None] + sig_pos[:, :, None] * qB
+            # the shift for the next value: the bank on x extended by 0 (linearity, w0 = 1)
+            _, shift_n = base.A.next_affine(x)
+            sh_pos = torch.cat([shift[:, self.ctx:], shift_n[:, None]], 1)
+            qX = qA - sh_pos[:, :, None]
+        else:                                                                    # Control: RMS-scaled centre per position
+            win = x.unfold(1, self.ctx, 1)
+            s = torch.sqrt((win ** 2).mean(dim=2, keepdim=True)) + 1e-12
+            q = base.f((win / s).reshape(-1, self.ctx)).reshape(B, -1, 21)
+            qX = q * s
+        return qX[:, :-1], qX[:, -1]
+
+    def channels(self, q_in, x_in):
+        """Running summaries at the END of the window from the in-window forecasts q_in (B, P, 21) of x_in (B, P)."""
+        B, P, _ = q_in.shape
+        u = torch.stack([_pit(q_in[:, p], x_in[:, p]) for p in range(P)], 1)                     # (B, P)
+        width = torch.clamp(q_in[:, :, 18] - q_in[:, :, 2], min=1e-12)                             # q90 - q10
+        e = (x_in - q_in[:, :, 10]) / width
+        e = torch.clamp(e, -10.0, 10.0)
+        du = u - 0.5
+        feats = [du, du * du - 1.0 / 12.0, e, e.abs()]
+        out = []
+        for f in feats:
+            for rate in (self.fast, self.slow):
+                m = torch.zeros(B, dtype=q_in.dtype)
+                for p in range(P):
+                    m = (1 - rate) * m + rate * f[:, p]
+                out.append(m)
+        out += [du[:, -1], e[:, -1]]
+        return torch.stack(out, 1)                                                                  # (B, NCH)
+
+    def forward(self, x, y=None):
+        q_in, q_next = self._positions(x)
+        x_in = x[:, self.ctx:]
+        ch = self.channels(q_in.detach(), x_in)                                                     # scores of past forecasts
+        med = q_next[:, 10]
+        w = torch.clamp(q_next[:, 18] - q_next[:, 2], min=1e-12)
+        s = torch.sqrt((x[:, -self.ctx:] ** 2).mean(dim=1)) + 1e-12
+        summary = torch.stack([med / s, torch.log(w / s), (q_next[:, 20] - q_next[:, 0]) / w], 1)
+        dl, dw = self.corr(torch.cat([ch, summary], 1)).unbind(1)
+        dw = torch.clamp(dw, -3.0, 3.0)
+        q = med[:, None] + torch.exp(dw)[:, None] * (q_next - med[:, None]) + (dl * w)[:, None]
+        res = dict(qX=q, q_base=q_next, q_in=q_in, channels=ch)
+        if y is not None:
+            res["losses"] = dict(X=pinball(q, y), base=pinball(q_next, y),
+                                 inwin=pinball(q_in.reshape(-1, 21), x_in.reshape(-1)))
+        return res

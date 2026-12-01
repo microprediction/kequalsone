@@ -124,11 +124,15 @@ class ScaleStage(nn.Module):
         # + 1e-30 inside the root: sqrt(0) has a 0/0 backward even on the branch `where` does not select
         return torch.where(var > self.eps * self.eps, torch.sqrt(torch.clamp(var, min=0.0) + 1e-30), cold)
 
-    def forward(self, x):
+    def scan(self, x):
+        """z and, per position t, the prior (mu, sigma) that z_t was emitted against (so x_t = mu_t + sigma_t z_t exactly), plus
+        the (mu, sigma) for the value after the sequence. Position 0 has no prior: mu_0 = x_0, sigma_0 = 1 by convention."""
         a = self.alpha
         B, T = x.shape
         z = torch.zeros_like(x)
+        mu_seq = torch.zeros_like(x); sig_seq = torch.ones_like(x)
         mu = x[:, 0]
+        mu_seq[:, 0] = mu
         var = torch.zeros_like(mu)
         if self.floor_rel > 0:                       # causal running RMS of the input up to index t-1; a floor, so no gradient
             rms = torch.sqrt(torch.cumsum(x * x, dim=1) / torch.arange(1, T + 1, dtype=x.dtype) + 1e-30).detach()
@@ -138,12 +142,17 @@ class ScaleStage(nn.Module):
             if self.floor_rel > 0:
                 sig = torch.maximum(sig, self.floor_rel * rms[:, t - 1])
             z[:, t] = diff / sig
+            mu_seq[:, t] = mu; sig_seq[:, t] = sig
             mu = mu + a * diff
             var = (1 - a) * var + a * diff * diff
         # statistics for the next value: skaters' inverse uses sqrt(var) (1e-8 when var is tiny)
         sigma_next = torch.where(var > 1e-16, torch.sqrt(torch.clamp(var, min=0.0) + 1e-30), torch.full_like(var, 1e-8))
         if self.floor_rel > 0:
             sigma_next = torch.maximum(sigma_next, self.floor_rel * rms[:, -1])
+        return z, mu_seq, sig_seq, mu, sigma_next
+
+    def forward(self, x):
+        z, _, _, mu, sigma_next = self.scan(x)
         return z, mu, sigma_next
 
 

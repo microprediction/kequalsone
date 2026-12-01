@@ -35,6 +35,7 @@ LR = float(os.environ.get("PAL_LR", 1e-3))
 EVAL_EVERY = int(os.environ.get("PAL_EVAL", 100))
 SEED = int(os.environ.get("PAL_SEED", 0))
 OUT = os.path.join(HERE, "runs", "palin", TAG)
+MODEL = os.environ.get("PAL_MODEL", "palin")      # palin: Palindrome vs Control; online: both inside kequalsone.online.SelfEval
 # PAL_LOSS_W="C:0,B:0,A:0,X:1" weights the per-depth losses (default 1 each): X alone switches the deep supervision off
 LOSS_W = {kv.split(":")[0]: float(kv.split(":")[1]) for kv in os.environ.get("PAL_LOSS_W", "").split(",") if kv}
 L = WARM + CTX
@@ -84,6 +85,12 @@ def losses(model, X, Y):
     res = model(X, Y)
     s = scale_of(X)
     out = {}
+    if "q_in" in res:                                # SelfEval: the corrected final forecast, the base's, and the in-window ones
+        out["X"] = P.pinball(res["qX"] / s[:, None], Y / s)
+        out["base"] = P.pinball(res["q_base"] / s[:, None], Y / s)
+        q_in, x_in = res["q_in"], X[:, -res["q_in"].shape[1]:]
+        out["inwin"] = P.pinball((q_in / s[:, None, None]).reshape(-1, 21), (x_in / s[:, None]).reshape(-1))
+        return out
     if "tC" in res:
         # the inner targets are in units of stage B's running sigma; where that sigma has collapsed (a still stretch) a target
         # of thousands of sigma would swamp the batch, so the inner losses see it clipped at 50 sigma
@@ -101,12 +108,17 @@ def main():
     tr, dv = load()
     os.makedirs(OUT, exist_ok=True)
     models = {"palin": P.Palindrome(CTX, HIDDEN), "control": P.Control(CTX, HIDDEN)}
+    if MODEL == "online":                            # the same two bases, each inside the self-evaluation wrapper
+        from kequalsone.online import SelfEval
+        models = {k: SelfEval(m, CTX) for k, m in models.items()}
     # the stages' few scalar parameters (gates, alpha, lambda) may take their own learning rate (PAL_STAGE_LR; default LR):
     # at the centre's rate the gates, initialised near zero, barely move in a few thousand steps
     stage_lr = float(os.environ.get("PAL_STAGE_LR", LR))
-    pal = models["palin"]
+    pal = models["palin"].base if MODEL == "online" else models["palin"]
     stage_params = list(pal.A.parameters()) + list(pal.B.parameters()) + list(pal.C.parameters())
-    opts = {"palin": torch.optim.AdamW([{"params": pal.f.parameters(), "lr": LR},
+    stage_ids = {id(p) for p in stage_params}
+    rest = [p for p in models["palin"].parameters() if id(p) not in stage_ids]
+    opts = {"palin": torch.optim.AdamW([{"params": rest, "lr": LR},
                                         {"params": stage_params, "lr": stage_lr, "weight_decay": 0.0}], weight_decay=1e-4),
             "control": torch.optim.AdamW(models["control"].parameters(), lr=LR, weight_decay=1e-4)}
     nparams = {k: sum(p.numel() for p in m.parameters()) for k, m in models.items()}
@@ -127,20 +139,34 @@ def main():
             opts[k].step()
             rec[k] = {n: round(v.item(), 5) for n, v in ls.items()}
         if step % EVAL_EVERY == 0 or step == STEPS:
+            per = {}
             for k, m in models.items():
                 m.eval()
                 with torch.no_grad():
                     dl = losses(m, Xd, Yd)
+                    r = m(Xd)
+                    sd = scale_of(Xd)
+                    e = (Yd / sd)[:, None] - r["qX"] / sd[:, None]
+                    per[k] = torch.maximum(P.LEVELS21 * e, (P.LEVELS21 - 1.0) * e).mean(dim=1)   # per-window pinball, RMS units
                 rec[k + "_dev"] = {n: round(v.item(), 5) for n, v in dl.items()}
-                if dl["X"].item() < best[k][0]:
-                    best[k] = (dl["X"].item(), step)
+            # the paired, per-window view (a mean over windows is dominated by a few high-variance ones): median of the
+            # per-window pinball difference palin - control, and the share of windows where palin is better
+            d = per["palin"] - per["control"]
+            rec["paired_dev"] = {"median_diff": round(d.median().item(), 6), "share_palin_better": round((d < 0).double().mean().item(), 4)}
+            for k, m in models.items():
+                score = rec[k + "_dev"]["X"]
+                if score < best[k][0]:
+                    best[k] = (score, step)
                     torch.save(m.state_dict(), os.path.join(OUT, f"{k}.pt"))
-            pal = models["palin"]
+            torch.save(models["palin"].state_dict(), os.path.join(OUT, "palin_last.pt"))
+            torch.save(models["control"].state_dict(), os.path.join(OUT, "control_last.pt"))
+            pal = models["palin"].base if MODEL == "online" else models["palin"]
             rec["stages"] = {"gates": [round(g, 3) for g in pal.A.gates().tolist()], "alpha": round(pal.B.alpha.item(), 4),
                              "lambda": round(pal.C.lmbda.item(), 4)}
             print(f"step {step:5d}  dev X pinball  palin {rec['palin_dev']['X']:.5f}  control {rec['control_dev']['X']:.5f}  "
-                  f"| palin dev C {rec['palin_dev']['C']:.4f}  gates {rec['stages']['gates']}  alpha {rec['stages']['alpha']}  "
-                  f"lambda {rec['stages']['lambda']}  ({time.time() - t0:.0f}s)", flush=True)
+                  f"paired median diff {rec['paired_dev']['median_diff']:+.5f} (palin better on {100 * rec['paired_dev']['share_palin_better']:.1f}%)  "
+                  f"| gates {rec['stages']['gates']}  alpha {rec['stages']['alpha']}  lambda {rec['stages']['lambda']}  "
+                  f"({time.time() - t0:.0f}s)", flush=True)
         log.append(rec)
         if step % EVAL_EVERY == 0:
             json.dump({"best": best, "log": log, "params": nparams}, open(os.path.join(OUT, "log.json"), "w"))
