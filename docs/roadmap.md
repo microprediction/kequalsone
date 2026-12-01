@@ -44,7 +44,16 @@
   to 0.055 nats (0.015 with the repeat wrapper) and CRPS from 0.957 to 0.934 of laplace's, which is Timestral-28M's level (0.936);
   around the control it recovers 0.15 nats. The self-evaluating palindrome still beats the self-evaluating control on log score
   (55 wins / 300 draws / 45 losses, +0.036 nats; 96 / 24 with the repeat wrapper) and ties it on CRPS. Against Timestral-28M it is
-  2.5% worse on CRPS and 0.08-0.12 nats behind.
+  2.5% worse on CRPS and 0.08-0.12 nats behind. Off the design series the picture is weaker (results/night_2026-12-01.md): on
+  1,122 fresh weekly series the self-evaluating palindrome is behind its control on log score without the repeat wrapper
+  (110 / 670 / 342, −0.083 nats) and level with it with the wrapper (262 / 610 / 250, +0.023); both small nets match laplace on
+  CRPS (0.94) and sit at its log score only with repeats handled; on monthly series, which they never saw, both are 0.15-0.19
+  nats behind laplace. The scale stage's edge over the control did not survive the fresh set.
+* **Self-evaluation around the frozen foundation model** (`SelfEvalFM`, cached forecasts, 1,026-parameter corrector): no gain.
+  Timestral-28M is already calibrated (central-90% coverage 0.894, median PIT 0.494), so the corrector only trades log score for
+  CRPS by narrowing (fresh weekly, vs Timestral + repeat wrapper: 41 / 738 / 343, −0.013 nats, CRPS 0.992 for the pinball-trained
+  corrector; 45 / 811 / 266, −0.003, 0.998 for the one trained on the reconstruction's log density). Monthly, hourly and the
+  fine-tuned checkpoint as centre: ties. Two seeds agree. Self-evaluation helps in proportion to how miscalibrated the base is.
 * **When the input coordinate is wrong, the stack earns its place.** Fed the levels of a positive multiplicative series (exp of
   a standardised level built from the corpus), the palindrome beats the equal-size control by about 35% (0.230 vs 0.353 dev
   pinball, better on 81% of windows) in either stage order. Neither order found the log coordinate: filters-first differenced
