@@ -1,0 +1,408 @@
+diff --git a/.gitignore b/.gitignore
+index 49a3277..46dc34a 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -289,3 +289,8 @@ papers/stronger-benchmark/*.blg
+ papers/stronger-benchmark/*.out
+ benchmarks/learned_ckpt/
+ benchmarks/data/giftpre/
++
++# warp study: large intermediate tapes and Timestral features (the small trained heads in benchmarks/warp_heads/ are tracked)
++benchmarks/warp_runs/
++benchmarks/gbt_heads/
++benchmarks/gbt_train.log
+diff --git a/benchmarks/arm_adapters.py b/benchmarks/arm_adapters.py
+index 7dd2eaf..0b2a9b0 100644
+--- a/benchmarks/arm_adapters.py
++++ b/benchmarks/arm_adapters.py
+@@ -315,13 +315,25 @@ def tirex2_dists(ch, h=1, recon=None):
+ 
+ 
+ _timestral = {}
+-def timestral_quantiles_from_contexts(contexts, h=1, size="28M"):
++# Fine-tuned Timestral checkpoints (a local directory with config.json and model.safetensors,
++# as written by tsfm-finetune/finetune.py): TIMESTRAL_FT="28M:full-s0=/path/a,28M:last-s0=/path/b"
++# registers the arms "Timestral-28M-ft(full-s0)(q21)" and "Timestral-28M-ft(last-s0)(q21)", scored on the
++# same 21 native levels and the same reconstruction as the released checkpoint they start from.
++TIMESTRAL_FT = [(sz, tag, path) for sz, rest in
++                (e.split(":", 1) for e in os.environ.get("TIMESTRAL_FT", "").split(",") if e)
++                for tag, path in [rest.split("=", 1)]]
++
++
++def timestral_quantiles_from_contexts(contexts, h=1, size="28M", ckpt=None):
+     """Timestral's native 21-level quantile forecast at horizon ``h``,
+     one row per context: shape ``(n, 21)`` at the levels in ``LEVELS21``.
+ 
+     Both test-time conveniences are switched off explicitly: symmetric
+     averaging (a sign-flip augmentation) and the nonnegativity clip, which
+     would truncate the change series this benchmark scores.
++
++    ``ckpt`` names a local fine-tuned checkpoint directory; the released
++    checkpoint of that ``size`` is used when it is None.
+     """
+     from timestral import TimestralForecaster
+ 
+@@ -334,11 +346,17 @@ def timestral_quantiles_from_contexts(contexts, h=1, size="28M"):
+         raise ValueError("contexts must be a nonempty two-dimensional array")
+     if not np.all(np.isfinite(values)):
+         raise ValueError("contexts contain nonfinite values")
+-    if size not in _timestral:
+-        _timestral[size] = TimestralForecaster.from_pretrained(
+-            f"mistralai/Timestral-{size}", device=DEVICE,
+-            revision=TIMESTRAL_REVISIONS[size])
+-    model = _timestral[size]
++    key = size if ckpt is None else ("ft", size, ckpt)
++    if key not in _timestral:
++        if ckpt is None:
++            _timestral[key] = TimestralForecaster.from_pretrained(
++                f"mistralai/Timestral-{size}", device=DEVICE,
++                revision=TIMESTRAL_REVISIONS[size])
++        else:
++            if not os.path.isdir(ckpt):
++                raise FileNotFoundError(f"fine-tuned Timestral checkpoint directory not found: {ckpt}")
++            _timestral[key] = TimestralForecaster.from_pretrained(ckpt, device=DEVICE)
++    model = _timestral[key]
+     levels = np.asarray(model.forecast(values[:1, None, :], prediction_length=1,
+                                        symmetric_averaging=False,
+                                        clip_nonnegative=False).quantile_levels, dtype=float)
+@@ -2201,17 +2219,18 @@ def tabby_dists(ch, h=1, variant="Pretrain", arm="q9", recon=None):
+ _Q9_IN_21 = [LEVELS21.index(p) for p in LEVELS9]
+ 
+ 
+-def timestral_dists(ch, h=1, size="28M", levels="q9"):
++def timestral_dists(ch, h=1, size="28M", levels="q9", ckpt=None):
+     """Timestral native quantiles reconstructed as benchmark ``Dist`` objects.
+ 
+     ``levels="q9"`` keeps the nine deciles and the TiRex-2 reconstruction, so
+     the arm is comparable with the other quantile models; ``"q21"`` feeds all
+-    21 levels (1% to 99%) to the same fixed-bandwidth reconstruction.
++    21 levels (1% to 99%) to the same fixed-bandwidth reconstruction. ``ckpt``
++    swaps in a local fine-tuned checkpoint (see ``TIMESTRAL_FT``).
+     """
+     try:
+         source = ch if h == 1 else ch[:len(ch) - (h - 1)]
+         contexts = fs._ctx_batch(source)
+-        quantiles = timestral_quantiles_from_contexts(contexts, h=h, size=size)
++        quantiles = timestral_quantiles_from_contexts(contexts, h=h, size=size, ckpt=ckpt)
+         spacing = float(os.environ.get("FM_Q_SPACING", "0.5"))
+         if levels == "q9":
+             return [fixed_bandwidth_quantile_dist(
+@@ -2224,6 +2243,207 @@ def timestral_dists(ch, h=1, size="28M", levels="q9"):
+         print(f"  timestral failed: {e}", flush=True); return None
+ 
+ 
++# ---- fractionally differenced input: a continuum between levels (d=0) and changes (d=1) ---------
++# transform.fractional_difference(d) applies (1-B)^d to the LEVELS. Because the changes are D = (1-B) L, that equals
++# (1-B)^(d-1) D, a fractional cumulative sum of the changes with weights pi_0 = 1, pi_j = pi_{j-1} (j-1+a)/j, a = 1-d
++# (d=1: pi = (1, 0, 0, ...) so the change itself; d=0: pi = 1, the running level up to the window). So the view needs only the
++# changes. The view's next value is y'_t = D_t + s_t with s_t = sum_{j>=1} pi_j D_{t-j} known at the origin, so the next CHANGE is
++# y'_t - s_t: an exact shift, and quantiles commute with it. h=1 only; same reconstruction and scoring as every other arm.
++_FD_WINDOW = int(os.environ.get("FD_WINDOW", "64"))
++
++
++def frac_weights(d, window=None):
++    """pi weights of (1-B)^(d-1), truncated at ``window`` terms (pi[0] = 1)."""
++    window = window or _FD_WINDOW
++    a = 1.0 - d
++    pi = [1.0]
++    for j in range(1, window):
++        pi.append(pi[-1] * (j - 1 + a) / j)
++    return np.asarray(pi)
++
++
++def frac_view(ch, d, window=None):
++    """(y', s): the fractionally integrated changes and the known shift at every index; y' = ch + s elementwise.
++    Early indices use the history they have (a truncated sum)."""
++    c = np.asarray(ch, dtype=float)
++    pi = frac_weights(d, window)
++    full = np.convolve(c, pi)[:len(c)]              # y'_t = sum_j pi_j c_{t-j}
++    return full, full - c
++
++
++def timestral_frac_dists(ch, h=1, size="28M", d=0.5, ckpt=None):
++    """Timestral fed the (1-B)^d view of the level and mapped back to the one-step change. h=1 only."""
++    if h != 1:
++        return None
++    try:
++        import torch
++        yv, shift = frac_view(ch, d)
++        n = len(yv); start = n - TEST
++        ctx = torch.stack([torch.tensor(yv[t - CTX:t], dtype=torch.float32) for t in range(start, n)])
++        q = np.asarray(timestral_quantiles_from_contexts(ctx, h=1, size=size, ckpt=ckpt), dtype=float)
++        q = q - shift[start:n, None]                 # next change = view quantile - known shift
++        spacing = float(os.environ.get("FM_Q_SPACING", "0.5"))
++        return [fixed_bandwidth_quantile_dist(LEVELS21, row, spacing_multiplier=spacing) for row in q]
++    except Exception as e:                           # noqa: BLE001
++        print(f"  timestral_frac failed: {e}", flush=True); return None
++
++
++# ---- "will repeat" side channel: spike-and-slab on top of any arm --------------------
++# Smooth foundation models cannot put mass on "the next value equals the last one", which
++# sticky series do most of the time. The arm "<base>+rep" mixes the base predictive with a
++# narrow Gaussian at the previous value, weighted by the causal repeat frequency over the
++# 64 values before the forecast origin (nothing from the test point or later):
++#     p = (1 - pi) * p_base + pi * N(y_prev, sigma),   pi = repeats / (n + 1), capped at 0.99
++# pi is 0 when the window has no repeat, so moving series are left exactly as the base
++# scores them. sigma = 1% of the median non-zero step in the window (1e-9 if the window
++# never moves). One fixed recipe; no tuning.
++_REP_WINDOW = 64
++
++
++def gbt_dists(ch, h=1, head=None):
++    """Global gradient-boosted quantile baseline (gbt_arm.py / gbt_train.py): h=1 only, same q21 reconstruction as Timestral."""
++    try:
++        import gbt_arm
++        head = head or os.environ.get("GBT_HEAD", os.path.join(gbt_arm.HEADS, "gbt_w+m.pkl"))
++        q, _ = gbt_arm.gbt_quantiles(ch, TEST, head)
++        spacing = float(os.environ.get("FM_Q_SPACING", "0.5"))
++        return [fixed_bandwidth_quantile_dist(LEVELS21, row, spacing_multiplier=spacing) for row in q]
++    except Exception as e:                                 # noqa: BLE001
++        print(f"  gbt failed: {e}", flush=True); return None
++
++
++def rep_wrap(base_fn, h=1):
++    def run(ch):
++        base = base_fn(ch)
++        if base is None:
++            return None
++        start = len(ch) - TEST
++        out = []
++        for i, d in enumerate(base):
++            t = start + i - (h - 1)                         # the forecast was issued with ch[:t]
++            hist = [float(v) for v in ch[max(0, t - _REP_WINDOW):t]]
++            n = len(hist) - 1
++            reps = sum(1 for a, b in zip(hist[:-1], hist[1:]) if a == b) if n > 0 else 0
++            if reps == 0 or not isinstance(d, Dist):
++                out.append(d); continue
++            steps = [abs(b - a) for a, b in zip(hist[:-1], hist[1:]) if a != b]
++            sigma = 0.01 * float(np.median(steps)) if steps else 1e-9
++            pi = min(reps / (n + 1.0), 0.99)
++            out.append(Dist.combine([d, Dist.gaussian(hist[-1], max(sigma, 1e-9))], [1.0 - pi, pi]))
++        return out
++    return run
++
++
++def gate_wrap(sticky_fn, moving_fn, tau=0.5, h=1):
++    """Per forecast origin, ``sticky_fn``'s predictive when the share of repeats among the previous 64 values
++    (the same causal pi as rep_wrap) is at least ``tau``, else ``moving_fn``'s. One fixed recipe, no tuning:
++    tau is set before any held-out scoring."""
++    def run(ch):
++        hi, lo = sticky_fn(ch), moving_fn(ch)
++        if hi is None or lo is None:
++            return hi if lo is None else lo
++        start = len(ch) - TEST
++        out = []
++        for i, (d_hi, d_lo) in enumerate(zip(hi, lo)):
++            t = start + i - (h - 1)
++            hist = [float(v) for v in ch[max(0, t - _REP_WINDOW):t]]
++            n = len(hist) - 1
++            reps = sum(1 for a, b in zip(hist[:-1], hist[1:]) if a == b) if n > 0 else 0
++            out.append(d_hi if n > 0 and reps / (n + 1.0) >= tau else d_lo)
++        return out
++    return run
++
++
++class PoolDist:
++    """Exact linear opinion pool sum_i w_i p_i of predictive densities (any object with logpdf/cdf/quantile),
++    keeping every component's shape (spikes included): logpdf and cdf are exact; quantile is bisection on the
++    pooled cdf; mean is exact; std and CRPS come from 100 quantile levels interpolated on the union of the
++    components' own quantile grids."""
++    _NP = 100
++    _P = (np.arange(100) + 0.5) / 100
++
++    def __init__(self, dists, w):
++        self.d = list(dists)
++        self.w = [float(x) for x in w]
++        self._q = None
++
++    def logpdf(self, y):
++        terms = []
++        for wi, d in zip(self.w, self.d):
++            lp = d.logpdf(y)
++            if wi > 0 and math.isfinite(lp):
++                terms.append(math.log(wi) + lp)
++        if not terms:
++            return float("-inf")
++        m = max(terms)
++        return m + math.log(sum(math.exp(t - m) for t in terms))
++
++    def cdf(self, y):
++        return float(sum(wi * d.cdf(y) for wi, d in zip(self.w, self.d)))
++
++    def quantile(self, p):
++        p = min(max(p, 1e-9), 1 - 1e-9)
++        lo = min(d.quantile(1e-6) for d in self.d)
++        hi = max(d.quantile(1 - 1e-6) for d in self.d)
++        for _ in range(60):
++            mid = 0.5 * (lo + hi)
++            if self.cdf(mid) < p:
++                lo = mid
++            else:
++                hi = mid
++        return 0.5 * (lo + hi)
++
++    def _grid(self):
++        if self._q is None:
++            pts = np.array(sorted({float(d.quantile(float(p))) for d in self.d for p in self._P}))
++            F = np.array([self.cdf(float(x)) for x in pts])
++            F = np.maximum.accumulate(F)
++            self._q = np.interp(self._P, F, pts)
++        return self._q
++
++    @property
++    def mean(self):
++        return float(sum(wi * d.mean for wi, d in zip(self.w, self.d)))
++
++    @property
++    def std(self):
++        m = self.mean
++        v = sum(wi * (d.std ** 2 + (d.mean - m) ** 2) for wi, d in zip(self.w, self.d))
++        return float(math.sqrt(max(v, 0.0)))
++
++    def crps(self, y):
++        q = self._grid()
++        return float(2.0 * np.mean(((y < q).astype(float) - self._P) * (q - y)))
++
++
++def pool_wrap(expert_fns, forget=0.98, eta=1.0, h=1):
++    """Per series, an online long-only pool of the experts' predictive densities. The weights live on the
++    simplex (non-negative, sum to 1), start uniform, and are updated multiplicatively by each expert's own
++    realised log score (log-weight <- forget * log-weight + eta * clamped log score), so a weight at step i
++    uses only y[<= i-h]. forget=0.98 and eta=1.0 (plain Bayesian mixing with mild forgetting) are fixed
++    before any scoring, no tuning, uniform prior."""
++    def run(ch):
++        runs = [f(ch) for f in expert_fns]
++        if any(r is None for r in runs) or len({len(r) for r in runs}) != 1:
++            return None
++        y = ch[len(ch) - TEST:]
++        K = len(runs)
++        lw = [0.0] * K; snap = []; out = []
++        for i in range(len(runs[0])):
++            snap.append(list(lw))
++            k = i - h + 1
++            lwi = snap[k] if k >= 0 else [0.0] * K
++            m = max(lwi); w = [math.exp(x - m) for x in lwi]; tot = sum(w)
++            w = [x / tot for x in w]
++            out.append(PoolDist([r[i] for r in runs], w))
++            for j in range(K):
++                lp = runs[j][i].logpdf(float(y[i]))
++                lp = 20.0 if lp > 20.0 else (-20.0 if not (lp >= -20.0) else lp)
++                lw[j] = forget * lw[j] + eta * lp
++        return out
++    return run
++
++
+ _flowstate = None
+ def flowstate_dists(ch, h=1, recon=None):
+     """flowstate (IBM research checkpoint, SSM + functional-basis decoder):
+@@ -3847,6 +4067,63 @@ def make_registry(h=1):
+         "Timestral-28M(q21)":  lambda ch: timestral_dists(ch, h, "28M", "q21"),
+         "Timestral-123M(q21)": lambda ch: timestral_dists(ch, h, "123M", "q21"),
+         "Timestral-209M(q21)": lambda ch: timestral_dists(ch, h, "209M", "q21"),
++        # fine-tuned checkpoints from the TIMESTRAL_FT environment list (see above)
++        **{f"Timestral-{sz}-ft({tag})(q21)": (lambda ch, sz=sz, p=path: timestral_dists(ch, h, sz, "q21", ckpt=p))
++           for sz, tag, path in TIMESTRAL_FT},
++        # fractionally differenced input, d in {0, .25, .5, .75} (d=1 is the plain arm above): zero-shot and fine-tuned
++        **{f"Timestral-28M-fd{dd}(q21)": (lambda ch, dd=dd: timestral_frac_dists(ch, h, "28M", float(dd)))
++           for dd in ("0", "0.25", "0.5", "0.75", "1.25", "1.5")},
++        **{f"Timestral-{sz}-ft({tag})-fd{dd}(q21)": (lambda ch, sz=sz, p=path, dd=dd: timestral_frac_dists(ch, h, sz, float(dd), ckpt=p))
++           for sz, tag, path in TIMESTRAL_FT for dd in ("0", "0.25", "0.5", "0.75", "1.25", "1.5")},
++        # the "will repeat" side channel (spike-and-slab at the previous value) on the 28M arms
++        "GBT(q21)": lambda ch: gbt_dists(ch, h),
++        "GBT(q21)+rep": rep_wrap(lambda ch: gbt_dists(ch, h), h),
++        "Timestral-28M(q21)+rep": rep_wrap(lambda ch: timestral_dists(ch, h, "28M", "q21"), h),
++        **{f"Timestral-{sz}-ft({tag})(q21)+rep": rep_wrap(
++               (lambda ch, sz=sz, p=path: timestral_dists(ch, h, sz, "q21", ckpt=p)), h)
++           for sz, tag, path in TIMESTRAL_FT},
++        # laplace re-weighted in its own probability coordinates by a learned head (warp_arm.py); needs WARP_DIR, WARP_HEADS
++        **({f"Warp-{r}": (lambda ch, r=r: __import__("warp_arm").warp_dists(ch, h, r)) for r in ("R1", "R2a", "R2b")}
++           if os.environ.get("WARP_HEADS") else {}),
++        # Warp-R2b where the series is sticky (repeat share >= 0.5 over the last 64 values), fine-tuned Timestral+rep elsewhere
++        **({f"Gate-{tag}(0.5)": gate_wrap(
++                (lambda ch: __import__("warp_arm").warp_dists(ch, h, "R2b")),
++                rep_wrap((lambda ch, sz=sz, p=path: timestral_dists(ch, h, sz, "q21", ckpt=p)), h), 0.5, h)
++            for sz, tag, path in TIMESTRAL_FT}
++           if os.environ.get("WARP_HEADS") else {}),
++        # long-only online pools of predictive densities (pool_wrap): Pool2 = laplace + fine-tuned+rep; Pool3 adds Warp-R2b
++        **{f"Pool2-{tag}": pool_wrap([
++                (lambda ch: laplace_dists(ch, h)),
++                rep_wrap((lambda ch, sz=sz, p=path: timestral_dists(ch, h, sz, "q21", ckpt=p)), h)], h=h)
++           for sz, tag, path in TIMESTRAL_FT},
++        **({f"Pool3-{tag}": pool_wrap([
++                (lambda ch: laplace_dists(ch, h)),
++                rep_wrap((lambda ch, sz=sz, p=path: timestral_dists(ch, h, sz, "q21", ckpt=p)), h),
++                (lambda ch: __import__("warp_arm").warp_dists(ch, h, "R2b"))], h=h)
++            for sz, tag, path in TIMESTRAL_FT}
++           if os.environ.get("WARP_HEADS") else {}),
++        # learned portfolio manager over the same three experts (manager_arm.py); needs WARP_HEADS and MGR_HEAD
++        **({f"Mgr{os.environ.get('MGR_SUFFIX', '')}-{tag}": (lambda ch, sz=sz, p=path: __import__("manager_arm").mgr_wrap([
++                (lambda c: laplace_dists(c, h)),
++                rep_wrap((lambda c: timestral_dists(c, h, sz, "q21", ckpt=p)), h),
++                (lambda c: __import__("warp_arm").warp_dists(c, h, "R2b"))],
++                __import__("manager_arm").Head.load(os.environ["MGR_HEAD"]), h)(ch))
++            for sz, tag, path in TIMESTRAL_FT}
++           if os.environ.get("WARP_HEADS") and os.environ.get("MGR_HEAD") else {}),
++        # orbit manager: experts laplace, laplace(+orbit+apl), fine-tuned Timestral+rep (head from manager_train.py with
++        # MGR_EXPERTS set to these three); PoolO is the same three behind the plain online pool, the baseline for the head
++        **{f"PoolO-{tag}": pool_wrap([
++                (lambda ch: laplace_dists(ch, h)),
++                (lambda ch: laplace_extra_periods_dists(ch, h, (), extra=_orbit_extras, leaf=lambda k: analog_pool_leaf(k=k))),
++                rep_wrap((lambda ch, sz=sz, p=path: timestral_dists(ch, h, sz, "q21", ckpt=p)), h)], h=h)
++           for sz, tag, path in TIMESTRAL_FT},
++        **({f"MgrO-{tag}": (lambda ch, sz=sz, p=path: __import__("manager_arm").mgr_wrap([
++                (lambda c: laplace_dists(c, h)),
++                (lambda c: laplace_extra_periods_dists(c, h, (), extra=_orbit_extras, leaf=lambda k: analog_pool_leaf(k=k))),
++                rep_wrap((lambda c: timestral_dists(c, h, sz, "q21", ckpt=p)), h)],
++                __import__("manager_arm").Head.load(os.environ["MGR_ORBIT_HEAD"]), h)(ch))
++            for sz, tag, path in TIMESTRAL_FT}
++           if os.environ.get("MGR_ORBIT_HEAD") else {}),
+         # t0-gamma (#287): native 21 levels (primary), nine-decile subset, and the
+         # vendor's sign-flip averaging as a named ablation
+         "t0-gamma(q21)":     lambda ch: t0_dists(ch, h, "q21"),
+diff --git a/benchmarks/run_arm.py b/benchmarks/run_arm.py
+index 48356f0..766706e 100644
+--- a/benchmarks/run_arm.py
++++ b/benchmarks/run_arm.py
+@@ -71,6 +71,7 @@ ARM_MAX = int(os.environ.get("ARM_MAX", 0))
+ REGIME = os.environ.get("ARM_REGIME", "")     # econ | price | "" (both)
+ SPLIT = os.environ.get("ARM_SPLIT", "")       # train | valid | "" (both): the family split (learned_split)
+ PREMAX = int(os.environ.get("ARM_PREMAX", 0))  # cap series before the split (0 = none)
++ARM_SKIP = int(os.environ.get("ARM_SKIP", 0))   # skip the first N series after the split, before ARM_MAX (fresh held-out set)
+ ARM_H = int(os.environ.get("ARM_H", "1"))     # forecast horizon k (1 = canonical study)
+ NSHARD = int(os.environ.get("ARM_NSHARD", 1))
+ SHARDS = {int(s) for s in os.environ.get("ARM_SHARDS", "0").split(",") if s != ""}
+@@ -102,6 +103,11 @@ def main():
+     if SPLIT:
+         from learned_split import split_of
+         series = [x for x in series if split_of(x[0]) == SPLIT]
++    if os.environ.get("ARM_HALF"):              # "A" | "B": the manager's train / test half of the valid families
++        import manager_arm
++        series = [x for x in series if manager_arm.half_of(x[0]) == os.environ["ARM_HALF"]]
++    if ARM_SKIP:                                # series already looked at: score only what follows them
++        series = series[ARM_SKIP:]
+     if ARM_MAX:
+         series = series[:ARM_MAX]
+     series = [(j, x) for j, x in enumerate(series) if j % NSHARD in SHARDS]
+diff --git a/benchmarks/summarize_canonical.py b/benchmarks/summarize_canonical.py
+index 92d21dc..6675ccd 100644
+--- a/benchmarks/summarize_canonical.py
++++ b/benchmarks/summarize_canonical.py
+@@ -51,6 +51,7 @@ PER_SERIES_MODELS = {m for m in os.environ.get("CANON_PER_SERIES_MODELS", "").sp
+ # per-series Diebold-Mariano verdict and log-score gap the summary uses for
+ # model vs laplace, so a page can let the reader choose the reference model.
+ PAIRS = [m for m in os.environ.get("CANON_PAIRS", "").split(",") if m]
++HALF = os.environ.get("CANON_HALF", "")       # "A" | "B": only the manager's train / test half of the valid families (manager_arm.half_of)
+ if BASELINE != "laplace":
+     SUFFIX = f"{SUFFIX}_vs_{BASELINE}"
+ _COLS = ("y", "q05", "q50", "q95", "logpdf", "crps")
+@@ -64,6 +65,10 @@ def load_all():
+     for path in sorted(glob.glob(os.path.join(PREDS, "*__*.csv"))):
+         with open(path) as fh:
+             for r in csv.DictReader(fh):
++                if HALF:
++                    import manager_arm
++                    if manager_arm.half_of(r["series"]) != HALF:
++                        continue
+                 k = (r["study"], r["series"], r["method"])
+                 sk = k + (r.get("step", ""),)
+                 if sk in seen_steps:

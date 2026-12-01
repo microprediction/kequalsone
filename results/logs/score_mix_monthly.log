@@ -1,0 +1,9 @@
+=== 14:49:45 laplace on monthly [preds_mixm] (valid families, skip 0, take 2000)
+[run_arm] done: scored 2000, skipped 0 (too short)
+=== 14:57:17 Timestral-28M(q21) on monthly [preds_mixm] (valid families, skip 0, take 2000)
+Fetching 2 files:   0%|          | 0/2 [00:00<?, ?it/s]Fetching 2 files: 100%|██████████| 2/2 [00:00<00:00, 19.79it/s]Fetching 2 files: 100%|██████████| 2/2 [00:00<00:00, 19.70it/s]
+[run_arm] done: scored 2000, skipped 0 (too short)
+=== 14:59:26 Timestral-28M-ft(best)(q21) on monthly [preds_mixm] (valid families, skip 0, take 2000)
+[run_arm] done: scored 2000, skipped 0 (too short)
+=== 15:01:36 Timestral-28M-ft(mix)(q21) on monthly [preds_mixm] (valid families, skip 0, take 2000)
+[run_arm] done: scored 2000, skipped 0 (too short)

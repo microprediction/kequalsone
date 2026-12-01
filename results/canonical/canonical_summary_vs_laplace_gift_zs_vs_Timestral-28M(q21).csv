@@ -1,0 +1,5 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+gift:econ,Timestral-28M-ft(best-s0)(q21),351,52,281,18,0.0281,-0.0217,0.0961,0.9839
+gift:econ,Timestral-28M-ft(best-s1)(q21),351,53,280,18,0.0352,-0.0193,0.1064,0.9821
+gift:econ,Timestral-28M-ft(best-s2)(q21),351,52,280,19,0.0251,-0.0263,0.0923,0.9849
+gift:econ,laplace,351,55,227,69,-0.0209,-0.1080,0.0705,1.0546

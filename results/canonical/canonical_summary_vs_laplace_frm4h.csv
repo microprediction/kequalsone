@@ -1,0 +1,5 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+m4-hourly:econ,MgrBig-best,414,130,281,3,0.0698,0.0062,0.1512,0.9476
+m4-hourly:econ,Pool3-best,414,74,340,0,0.0141,-0.0172,0.1199,0.9814
+m4-hourly:econ,Timestral-28M-ft(best)(q21)+rep,414,79,206,129,-0.0038,-0.3109,0.1326,0.9884
+m4-hourly:econ,Warp-R2b,414,4,188,222,-0.3318,-0.5784,-0.1353,1.0994

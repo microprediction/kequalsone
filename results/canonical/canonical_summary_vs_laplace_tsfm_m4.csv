@@ -1,0 +1,9 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+m4-hourly:econ,Timestral-28M(q21),205,39,103,63,-0.0001,-0.2603,0.1343,0.9808
+m4-hourly:econ,Timestral-28M(q21)+rep,205,40,102,63,0.0029,-0.2603,0.1343,0.9808
+m4-hourly:econ,Timestral-28M-ft(best-s0)(q21),205,37,102,66,0.0187,-0.3109,0.1336,0.9670
+m4-hourly:econ,Timestral-28M-ft(best-s0)(q21)+rep,205,37,102,66,0.0187,-0.3109,0.1336,0.9670
+m4-hourly:econ,Timestral-28M-ft(best-s1)(q21),205,36,114,55,0.0175,-0.2246,0.1367,0.9706
+m4-hourly:econ,Timestral-28M-ft(best-s1)(q21)+rep,205,37,113,55,0.0175,-0.2246,0.1367,0.9706
+m4-hourly:econ,Timestral-28M-ft(best-s2)(q21),205,34,111,60,0.0126,-0.2330,0.1412,0.9744
+m4-hourly:econ,Timestral-28M-ft(best-s2)(q21)+rep,205,35,110,60,0.0136,-0.2330,0.1412,0.9744

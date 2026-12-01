@@ -4,20 +4,30 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kequalsone"
-version = "0.0.1"
-description = "Placeholder: models and tools for forecasting the next data point (horizon k = 1)."
+version = "0.1.0"
+description = "Forecast the next data point (horizon k = 1): one-step views and repeat handling, a Timestral-family forecaster, and everything to reproduce the fine-tune and its scoring."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
 license-files = ["LICENSE"]
+dependencies = ["numpy"]
 classifiers = [
-  "Development Status :: 1 - Planning",
+  "Development Status :: 3 - Alpha",
   "Intended Audience :: Science/Research",
   "Topic :: Scientific/Engineering",
 ]
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/kequalsone"]
+[project.optional-dependencies]
+model = ["timestral", "torch"]
+test = ["pytest"]
 
 [project.urls]
 Homepage = "https://github.com/microprediction/kequalsone"
+Issues = "https://github.com/microprediction/kequalsone/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kequalsone"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

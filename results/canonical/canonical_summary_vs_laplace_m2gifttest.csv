@@ -1,0 +1,5 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+gifttest:econ,MgrBig-best,302,108,194,0,0.0999,0.0437,0.1732,0.9390
+gifttest:econ,Pool3-best,302,55,247,0,0.0414,0.0060,0.1144,0.9658
+gifttest:econ,Timestral-28M-ft(best)(q21)+rep,302,38,239,25,0.0110,-0.0724,0.1042,0.9411
+gifttest:econ,Warp-R2b,302,27,189,86,-0.0484,-0.2773,0.0415,1.0057

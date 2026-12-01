@@ -1,0 +1,14 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+weekly:econ,Timestral-28M(q21),1522,412,720,390,0.0126,-0.0991,0.2731,0.9155
+weekly:econ,Timestral-28M-fd0(q21),400,13,150,237,-0.3469,-0.5964,-0.1754,1.2960
+weekly:econ,Timestral-28M-fd0.5(q21),400,93,251,56,0.0195,-0.1282,0.1881,0.9437
+weekly:econ,Timestral-28M-fd1.5(q21),400,57,269,74,-0.0485,-0.2252,0.0766,0.9997
+weekly:econ,Timestral-28M-ft(mix)(q21),1522,524,624,374,0.0460,-0.0433,0.3824,0.8699
+weekly:econ,Timestral-28M-ft(mix)-fd0(q21),400,13,160,227,-0.3302,-0.5659,-0.1447,1.2875
+weekly:econ,Timestral-28M-ft(mix)-fd0.5(q21),400,118,231,51,0.0354,-0.0963,0.2515,0.9371
+weekly:econ,Timestral-28M-ft(mix)-fd0.75(q21),400,132,219,49,0.0606,-0.0663,0.2766,0.9126
+weekly:econ,Timestral-28M-ft(mix)-fd1.5(q21),400,99,242,59,0.0074,-0.1394,0.1996,0.9375
+weekly:econ,Timestral-28M-ft(sym)(q21),400,154,206,40,0.0951,-0.0477,0.3033,0.8989
+weekly:econ,Timestral-28M-ft(sym)-fd0(q21),400,14,160,226,-0.3351,-0.5799,-0.1476,1.2694
+weekly:econ,Timestral-28M-ft(sym)-fd0.5(q21),400,124,218,58,0.0394,-0.0913,0.2514,0.9264
+weekly:econ,Timestral-28M-ft(sym)-fd1.5(q21),400,113,229,58,0.0296,-0.1328,0.2254,0.9302

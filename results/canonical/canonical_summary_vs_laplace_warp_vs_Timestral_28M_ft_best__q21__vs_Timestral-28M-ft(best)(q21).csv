@@ -1,0 +1,6 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+weekly:econ,Timestral-28M(q21),1522,31,815,676,-0.0885,-0.2401,-0.0409,1.0574
+weekly:econ,Warp-R1,1522,370,606,546,-0.0762,-0.3945,0.5310,1.1189
+weekly:econ,Warp-R2a,1522,374,757,391,-0.0276,-0.2025,0.4563,1.0568
+weekly:econ,Warp-R2b,1522,359,794,369,-0.0377,-0.2333,0.5579,1.0585
+weekly:econ,laplace,1522,369,587,566,-0.0771,-0.4530,0.0265,1.1575

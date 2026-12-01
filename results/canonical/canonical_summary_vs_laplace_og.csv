@@ -1,0 +1,5 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+gifttest:econ,MgrO-mix,302,120,172,10,0.1001,0.0374,0.1890,0.9289
+gifttest:econ,PoolO-mix,302,70,232,0,0.0562,0.0098,0.1387,0.9579
+gifttest:econ,Timestral-28M-ft(mix)(q21)+rep,302,50,227,25,0.0198,-0.0643,0.1078,0.9445
+gifttest:econ,laplace(+orbit+apl),302,38,257,7,0.0072,-0.0013,0.0704,0.9953

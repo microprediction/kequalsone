@@ -1,0 +1,4 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+m4-hourly:econ,Timestral-28M(q21),205,39,103,63,-0.0001,-0.2603,0.1343,0.9808
+m4-hourly:econ,Timestral-28M-ft(mix)(q21),205,44,100,61,0.0251,-0.2644,0.1446,0.9762
+m4-hourly:econ,laplace(+orbit+apl),205,109,96,0,0.2131,0.0511,0.6163,0.8815

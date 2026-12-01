@@ -1,0 +1,14 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+weekly:econ,Gate-best(0.5),1522,642,774,106,0.1608,0.0212,0.5864,0.9562
+weekly:econ,Mgr-best,713,337,373,3,0.1785,0.0350,0.4062,0.9545
+weekly:econ,Pool2-best,1522,756,746,20,0.1195,0.0426,0.3315,0.9778
+weekly:econ,Pool3-best,1522,710,795,17,0.1796,0.0468,0.5416,0.9759
+weekly:econ,Timestral-28M(q21)+rep,1522,408,1038,76,0.0000,0.0000,0.0527,1.0000
+weekly:econ,Timestral-28M-ft(best)(q21),1522,676,815,31,0.0885,0.0409,0.2401,0.9457
+weekly:econ,Timestral-28M-ft(best)(q21)+rep,1522,689,779,54,0.0930,0.0351,0.2646,0.9602
+weekly:econ,Timestral-28M-ft(mix)(q21),1522,552,934,36,0.0481,0.0168,0.1457,0.9660
+weekly:econ,Timestral-28M-ft(mix)(q21)+rep,1522,624,846,52,0.0580,0.0203,0.1799,0.9803
+weekly:econ,Warp-R1,1522,402,743,377,-0.0072,-0.2244,0.8467,1.0608
+weekly:econ,Warp-R2a,1522,425,884,213,0.0458,-0.0488,0.7811,1.0061
+weekly:econ,Warp-R2b,1522,394,903,225,0.0508,-0.0836,0.7667,1.0068
+weekly:econ,laplace,1522,390,720,412,-0.0126,-0.2731,0.0991,1.0798

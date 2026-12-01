@@ -1,0 +1,9 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+weekly:econ,Gate-best(0.5),713,367,294,52,0.2606,0.0121,0.6059,0.8098
+weekly:econ,MgrBig-best,713,517,191,5,0.3612,0.1196,0.7983,0.8137
+weekly:econ,Pool2-best,713,372,336,5,0.2218,0.0098,0.5391,0.8428
+weekly:econ,Pool3-best,713,427,284,2,0.3082,0.0706,0.6941,0.8318
+weekly:econ,Timestral-28M-ft(best)(q21)+rep,713,362,276,75,0.2246,-0.0021,0.5543,0.8080
+weekly:econ,Warp-R1,713,243,418,52,0.0437,-0.0274,0.1965,0.9697
+weekly:econ,Warp-R2a,713,396,282,35,0.1841,0.0276,0.5196,0.8862
+weekly:econ,Warp-R2b,713,301,377,35,0.1415,-0.0039,0.4633,0.8815
