@@ -30,8 +30,17 @@
   mean pinball had it 2% worse (a mean over windows is dominated by a few high-variance ones; the per-series paired medians are
   the reading to trust, and the trainer's dev metric should be changed accordingly). So a learned fast scale stage helps a small
   centre; the linear filters and the coordinate stage were switched off by the network itself. Both small networks remain far
-  below Timestral-28M (CRPS 5-13% worse). Still open: the frozen foundation model as the centre inside a learned scale stage,
-  inner losses weighted or scheduled rather than equal, and the same test on hourly data.
+  below Timestral-28M (CRPS 5-13% worse). Against laplace the reduced network is 4% better on CRPS but 0.107 nats behind on log
+  score, and that gap decomposes into things the network has no mechanism for rather than learning: the repeat wrapper (point
+  mass on exact repeats, laplace's lattice) recovers 0.05 nats, and widening the fixed-bandwidth density reconstruction from 0.5 to
+  1.0 recovers most of the rest (to 0.014 nats behind, CRPS unchanged), which says the remaining deficit was density shape between
+  and beyond the quantile knots, where laplace splices fitted tails. The bandwidth was chosen after seeing these series, so that
+  last number is a diagnosis, not a result; the principled fix is for the network to emit its own tails. Still open: the frozen
+  foundation model as the centre inside a learned scale stage, running self-evaluation channels (see below), and hourly data.
+* **Self-evaluation** (`src/kequalsone/online.py`). The network forecasts at every position of its window, scores its own past
+  forecasts (PIT, standardised error) and feeds running summaries of those scores, the analogue of laplace's running log-evidence
+  and residual variance, to a zero-initialised corrector of the final forecast. Being trained now around both the palindrome and
+  the control.
 * **A gradient-boosted tree baseline** on scaled lags of the changes, for the one-step benchmark and as an extra expert in a
   learned mixture.
 * **A learned mixture of experts** (laplace, an orbit-augmented laplace, the fine-tuned model with a repeat wrapper), which

@@ -28,6 +28,9 @@ def _load(kind):
     path = os.environ["PAL_HEAD" if kind == "palin" else "PAL_CTL"]
     if path not in _models:
         m = P.Palindrome(CTX, HIDDEN) if kind == "palin" else P.Control(CTX, HIDDEN)
+        if os.environ.get("PAL_MODEL", "palin") == "online":     # heads trained inside the self-evaluation wrapper
+            from kequalsone.online import SelfEval
+            m = SelfEval(m, CTX)
         m.load_state_dict(torch.load(path, map_location="cpu"))
         m.eval()
         _models[path] = m
