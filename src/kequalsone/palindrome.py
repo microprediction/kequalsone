@@ -213,39 +213,65 @@ def pinball(q, y, levels=LEVELS21):
 class Palindrome(nn.Module):
     CLIP = 20.0                                  # what the centre sees is clipped at +-20 sigma; the inverse path is untouched
 
-    def __init__(self, ctx=128, hidden=256, basis=None, floor_rel=1e-3):
+    def __init__(self, ctx=128, hidden=256, basis=None, floor_rel=1e-3, gate_logit=-4.0, lmbda=1.0, alpha=0.05, order="ABC"):
+        """``order`` is the forward order of the stages (the inverses run in reverse): "ABC" filters, scale, coordinate;
+        "CBA" puts the coordinate change first, which is what a multiplicative series needs (log, then difference)."""
         super().__init__()
-        self.A = FilterBank() if basis is None else FilterBank(basis)
-        self.B = ScaleStage(floor_rel=floor_rel)
-        self.C = CoordStage()
+        assert sorted(order) == ["A", "B", "C"], order
+        self.order = order
+        self.A = FilterBank(init_logit=gate_logit) if basis is None else FilterBank(basis, init_logit=gate_logit)
+        self.B = ScaleStage(alpha=alpha, floor_rel=floor_rel)
+        self.C = CoordStage(lmbda)
         self.f = Centre(ctx, hidden)
 
     def encode(self, x, y=None):
-        """Forward coordinates of the sequence and, if y (the next change) is given, the target at every depth."""
-        hA = self.A(x)
-        w0, shift = self.A.next_affine(x)
-        zB, mu, sigma = self.B(hA)
-        cC = self.C(zB)
-        out = dict(hA=hA, zB=zB, cC=cC, w0=w0, shift=shift, mu=mu, sigma=sigma)
-        if y is not None:
-            tA = w0 * y + shift
-            tB = (tA - mu) / sigma
-            out.update(tA=tA, tB=tB, tC=self.C.g(tB))
+        """Forward coordinates of the sequence, stage by stage in ``order``, and, if y (the next value) is given, the target in
+        the coordinate after every stage. Keys: seq_<S> (sequence after stage S), t<S> (target after stage S), and the stage
+        parameters needed to invert (shift/w0 for A, mu/sigma for B)."""
+        out = {}
+        seq, t = x, y
+        for S in self.order:
+            if S == "A":
+                w0, shift = self.A.next_affine(seq)
+                seq = self.A(seq)
+                out.update(w0=w0, shift=shift)
+                t = None if t is None else w0 * t + shift
+            elif S == "B":
+                seq, mu, sigma = self.B(seq)
+                out.update(mu=mu, sigma=sigma)
+                t = None if t is None else (t - mu) / sigma
+            else:
+                seq = self.C(seq)
+                t = None if t is None else self.C.g(t)
+            out["seq_" + S] = seq
+            if t is not None:
+                out["t" + S] = t
+        out.update(hA=out.get("seq_A"), zB=out.get("seq_B"), cC=out.get("seq_C"), inner=seq)
         return out
 
-    def decode(self, qC, enc):
-        qB = self.C.g_inv(qC)
-        qA = enc["mu"][:, None] + enc["sigma"][:, None] * qB
-        qX = (qA - enc["shift"][:, None]) / enc["w0"][:, None]
-        return qB, qA, qX
+    def decode(self, q_inner, enc):
+        """Quantiles in every coordinate on the way back out: q<S> after stage S, qX in the input coordinate."""
+        q = q_inner
+        out = {}
+        for S in reversed(self.order):
+            out["q" + S] = q
+            if S == "A":
+                q = (q - enc["shift"][:, None]) / enc["w0"][:, None]
+            elif S == "B":
+                q = enc["mu"][:, None] + enc["sigma"][:, None] * q
+            else:
+                q = self.C.g_inv(q)
+        out["qX"] = q
+        return out
 
     def forward(self, x, y=None):
         enc = self.encode(x, y)
-        qC = self.f(torch.clamp(enc["cC"], -self.CLIP, self.CLIP))
-        qB, qA, qX = self.decode(qC, enc)
-        res = dict(qC=qC, qB=qB, qA=qA, qX=qX, **enc)
+        q_inner = self.f(torch.clamp(enc["inner"], -self.CLIP, self.CLIP))
+        dec = self.decode(q_inner, enc)
+        res = dict(**dec, **enc)
         if y is not None:
-            res["losses"] = dict(C=pinball(qC, enc["tC"]), B=pinball(qB, enc["tB"]), A=pinball(qA, enc["tA"]), X=pinball(qX, y))
+            res["losses"] = {S: pinball(dec["q" + S], enc["t" + S]) for S in self.order}
+            res["losses"]["X"] = pinball(dec["qX"], y)
         return res
 
 

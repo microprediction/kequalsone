@@ -95,14 +95,33 @@ def test_targets_decode_exactly_to_the_next_change_at_every_depth():
     torch.manual_seed(0)
     x = _x()
     y = torch.tensor([0.7, -1.2, 0.1], dtype=torch.float64)
-    M = P.Palindrome(ctx=64, hidden=16)
+    for order in ("ABC", "CBA", "BAC"):
+        M = P.Palindrome(ctx=64, hidden=16, order=order)
+        with torch.no_grad():
+            M.A.logits.uniform_(-2, 2); M.B.logit.fill_(-1.0); M.C.raw.fill_(0.6)
+        enc = M.encode(x, y)
+        inner = enc["t" + order[-1]]
+        dec = M.decode(inner[:, None].expand(-1, 21), enc)
+        for S in order:
+            assert torch.allclose(dec["q" + S][:, 0], enc["t" + S], atol=1e-9), (order, S)
+        assert torch.allclose(dec["qX"][:, 0], y, atol=1e-9), order
+
+
+def test_cba_order_with_log_lambda_recovers_log_then_difference():
+    """On a positive series, C at lambda -> 0 is log1p; with the difference gate fully open and the others shut, the inner
+    sequence is the standardised log-difference (up to the standardize's running statistics)."""
+    z = _x(seed=3)
+    e = torch.exp(z / 4)
+    M = P.Palindrome(ctx=32, hidden=8, order="CBA", lmbda=0.02)
     with torch.no_grad():
-        M.A.logits.uniform_(-2, 2); M.B.logit.fill_(-1.0); M.C.raw.fill_(0.6)
-    enc = M.encode(x, y)
-    qB, qA, qX = M.decode(enc["tC"][:, None].expand(-1, 21), enc)
-    assert torch.allclose(qB[:, 0], enc["tB"], atol=1e-9)
-    assert torch.allclose(qA[:, 0], enc["tA"], atol=1e-9)
-    assert torch.allclose(qX[:, 0], y, atol=1e-9)
+        M.A.logits.fill_(-30.0); M.A.logits[4] = 30.0                      # only "diff" open
+    enc = M.encode(e)
+    lg = torch.log1p(e)
+    assert torch.allclose(enc["seq_C"], ((e + 1) ** 0.02 - 1) / 0.02, atol=1e-12)
+    assert torch.allclose(enc["seq_C"], lg, atol=0.06)                        # lambda 0.02 is close to the log
+    d = enc["seq_A"][:, 2:]
+    ref = P.difference(enc["seq_B"])[:, 2:]
+    assert torch.allclose(d, ref, atol=1e-9)
 
 
 def test_forward_gives_monotone_quantiles_and_finite_losses_with_gradients():

@@ -65,20 +65,40 @@ def load():
     return tr, dv
 
 
+TRANSFORM = os.environ.get("PAL_TRANSFORM", "")   # "" : the changes as they are; "exp": the LEVELS of exp(z), z a standardised level
+ORDER = os.environ.get("PAL_ORDER", "ABC")
+
+
 def batch(series, rng, n):
-    """Windows whose centre context is not identically zero (a flat context has no scale; neither model can learn from it)."""
+    """Windows whose centre context is not identically zero (a flat context has no scale; neither model can learn from it).
+    PAL_TRANSFORM=exp: the window's changes are summed to a level, standardised to unit spread over the window, exponentiated,
+    and the model is fed the LEVELS of that positive multiplicative series (target: its next level)."""
     X = np.empty((n, L)); Y = np.empty(n)
     i = 0
     while i < n:
         s = series[rng.integers(len(series))]
         t = rng.integers(L, len(s))
         if np.any(s[t - CTX:t] != 0.0):
-            X[i] = s[t - L:t]; Y[i] = s[t]; i += 1
+            if TRANSFORM == "exp":
+                c = s[t - L:t + 1]
+                if np.mean(c[-CTX - 1:-1] != 0.0) < 0.25:   # a sticky context standardises to a few giant steps and overflows exp
+                    continue
+                z = np.clip(np.cumsum(c) / (c.std() * np.sqrt(L + 1) + 1e-12), -4.0, 4.0)
+                e = np.exp(z)
+                X[i] = e[:L]; Y[i] = e[L]
+            else:
+                X[i] = s[t - L:t]; Y[i] = s[t]
+            i += 1
     return torch.tensor(X), torch.tensor(Y)
 
 
 def scale_of(X):
-    return torch.sqrt((X[:, -CTX:] ** 2).mean(dim=1)) + 1e-12
+    """The scale the losses are measured in: RMS of the changes over the centre's context (for level input, of its differences)."""
+    v = X[:, -CTX:]
+    if TRANSFORM == "exp":
+        d = X[:, 1:] - X[:, :-1]                        # differences over the whole window, floored relative to the level
+        return torch.maximum(torch.sqrt((d ** 2).mean(dim=1)), 1e-4 * v.abs().mean(dim=1)) + 1e-12
+    return torch.sqrt((v ** 2).mean(dim=1)) + 1e-12
 
 
 def losses(model, X, Y):
@@ -92,12 +112,18 @@ def losses(model, X, Y):
         out["inwin"] = P.pinball((q_in / s[:, None, None]).reshape(-1, 21), (x_in / s[:, None]).reshape(-1))
         return out
     if "tC" in res:
-        # the inner targets are in units of stage B's running sigma; where that sigma has collapsed (a still stretch) a target
-        # of thousands of sigma would swamp the batch, so the inner losses see it clipped at 50 sigma
-        tB = torch.clamp(res["tB"], -50.0, 50.0)
-        out["C"] = P.pinball(res["qC"], model.C.g(tB))
-        out["B"] = P.pinball(res["qB"], tB)
-        out["A"] = P.pinball(res["qA"] / s[:, None], res["tA"] / s)
+        # per-stage losses in the coordinate after each stage. Stages before the scale stage are in data units (divide by s);
+        # from the scale stage on, in units of its running sigma, where a collapsed sigma (a still stretch) would give targets of
+        # thousands of sigma, so those are clipped at 50
+        scaled = False
+        for S in model.order:
+            if S == "B":
+                scaled = True
+            tS, qS = res["t" + S], res["q" + S]
+            if scaled:
+                out[S] = P.pinball(torch.clamp(qS, -1e6, 1e6), torch.clamp(tS, -50.0, 50.0))
+            else:
+                out[S] = P.pinball(qS / s[:, None], tS / s)
     out["X"] = P.pinball(res["qX"] / s[:, None], Y / s)
     return out
 
@@ -107,7 +133,11 @@ def main():
     rng = np.random.default_rng(SEED)
     tr, dv = load()
     os.makedirs(OUT, exist_ok=True)
-    models = {"palin": P.Palindrome(CTX, HIDDEN), "control": P.Control(CTX, HIDDEN)}
+    # PAL_GATE_LOGIT / PAL_LAMBDA / PAL_ALPHA: where the stages start (defaults: gates near zero, lambda 1 = identity, alpha 0.05)
+    models = {"palin": P.Palindrome(CTX, HIDDEN, gate_logit=float(os.environ.get("PAL_GATE_LOGIT", -4.0)),
+                                    lmbda=float(os.environ.get("PAL_LAMBDA", 1.0)), alpha=float(os.environ.get("PAL_ALPHA", 0.05)),
+                                    order=ORDER),
+              "control": P.Control(CTX, HIDDEN)}
     if MODEL == "online":                            # the same two bases, each inside the self-evaluation wrapper
         from kequalsone.online import SelfEval
         models = {k: SelfEval(m, CTX) for k, m in models.items()}

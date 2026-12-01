@@ -39,8 +39,12 @@
   foundation model as the centre inside a learned scale stage, running self-evaluation channels (see below), and hourly data.
 * **Self-evaluation** (`src/kequalsone/online.py`). The network forecasts at every position of its window, scores its own past
   forecasts (PIT, standardised error) and feeds running summaries of those scores, the analogue of laplace's running log-evidence
-  and residual variance, to a zero-initialised corrector of the final forecast. Being trained now around both the palindrome and
-  the control.
+  and residual variance, to a zero-initialised corrector of the final forecast. Measured on the same 400 weekly series: it is the
+  largest single gain found for the small networks. Around the reduced palindrome it takes the log-score gap to laplace from 0.107
+  to 0.055 nats (0.015 with the repeat wrapper) and CRPS from 0.957 to 0.934 of laplace's, which is Timestral-28M's level (0.936);
+  around the control it recovers 0.15 nats. The self-evaluating palindrome still beats the self-evaluating control on log score
+  (55 wins / 300 draws / 45 losses, +0.036 nats; 96 / 24 with the repeat wrapper) and ties it on CRPS. Against Timestral-28M it is
+  2.5% worse on CRPS and 0.08-0.12 nats behind.
 * **A gradient-boosted tree baseline** on scaled lags of the changes, for the one-step benchmark and as an extra expert in a
   learned mixture.
 * **A learned mixture of experts** (laplace, an orbit-augmented laplace, the fine-tuned model with a repeat wrapper), which

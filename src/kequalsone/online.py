@@ -50,6 +50,7 @@ class SelfEval(nn.Module):
         B, T = x.shape
         base = self.base
         if isinstance(base, Palindrome):
+            assert base.order == "ABC", "per-position decoding is written for the A-B-C order"
             hA = base.A(x)
             zB, mu_seq, sig_seq, mu_n, sig_n = base.B.scan(hA)
             cC = torch.clamp(base.C(zB), -base.CLIP, base.CLIP)
