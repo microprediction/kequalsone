@@ -31,6 +31,7 @@ L = int(os.environ.get("FMSE_L", 256))
 STEPS, BATCH, LR = int(os.environ.get("FMSE_STEPS", 3000)), int(os.environ.get("FMSE_BATCH", 256)), float(os.environ.get("FMSE_LR", 1e-3))
 EVAL_EVERY, SEED = int(os.environ.get("FMSE_EVAL", 100)), int(os.environ.get("FMSE_SEED", 0))
 OUT = os.path.join(HERE, "runs", "fmse", TAG)
+LOSS = os.environ.get("FMSE_LOSS", "pinball")    # pinball | nll (log density under the canonical reconstruction) | mix
 torch.set_num_threads(int(os.environ.get("FMSE_THREADS", 6)))
 
 
@@ -106,6 +107,9 @@ def main():
         s = torch.sqrt((X[:, -CTX:] ** 2).mean(dim=1)) + 1e-12
         res = m(X, Q, Y)
         loss = P.pinball(res["qX"] / s[:, None], Y / s)
+        if LOSS in ("nll", "mix"):                 # the canonical reconstruction's log density, in context-scale units, clipped
+            nll = -torch.clamp(O.recon_logpdf(res["qX"] / s[:, None], Y / s), -20.0, 20.0).mean()
+            loss = nll if LOSS == "nll" else loss + 0.05 * nll
         opt.zero_grad(); loss.backward(); torch.nn.utils.clip_grad_norm_(m.parameters(), 5.0); opt.step()
         if step % EVAL_EVERY == 0 or step == STEPS:
             m.eval()

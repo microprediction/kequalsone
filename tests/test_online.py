@@ -81,6 +81,22 @@ def test_channels_shape_and_gradients_flow_to_corrector_only_through_final_loss(
     assert all(torch.isfinite(p.grad).all() for p in S.parameters() if p.grad is not None)
 
 
+def test_recon_logpdf_matches_the_canonical_reconstruction():
+    SK = os.environ.get("SKATERS", os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "skaters"))
+    sys.path.insert(0, os.path.join(SK, "benchmarks")); sys.path.insert(0, os.path.join(SK, "src"))
+    try:
+        import arm_adapters as aa
+    except Exception:                                    # no skaters checkout: nothing to compare against
+        return
+    rng = np.random.default_rng(0)
+    q = torch.tensor(np.sort(rng.normal(size=(5, 21)) * np.array([[0.1], [1.0], [3.0], [0.01], [10.0]]), axis=1))
+    y = torch.tensor(rng.normal(size=5))
+    ours = O.recon_logpdf(q, y).numpy()
+    for i in range(5):
+        d = aa.fixed_bandwidth_quantile_dist(aa.LEVELS21, q[i].numpy(), spacing_multiplier=0.5)
+        assert abs(ours[i] - d.logpdf(float(y[i]))) < 1e-9, i
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

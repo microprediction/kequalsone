@@ -13,6 +13,8 @@ Teacher forcing: in-window forecasts use the realised past values, as the online
 """
 from __future__ import annotations
 
+import math
+
 import torch
 from torch import nn
 
@@ -68,6 +70,25 @@ def correct(corr, q_next, ch, s):
     if out.shape[1] > 2:
         q = torch.sort(q + torch.clamp(out[:, 2:23], -3.0, 3.0) * w[:, None], dim=1).values
     return q
+
+
+def recon_logpdf(q, y, levels=LEVELS21, mult=0.5):
+    """Differentiable twin of the canonical reconstruction (skaters benchmarks fixed_bandwidth_quantile_dist): a Gaussian
+    mixture with one component per quantile, weight (p_{i+1} - p_{i-1}) / 2 (0 and 1 at the ends, floored at 1e-6, normalised),
+    mean q_i and std ``mult`` times the local knot spacing (floored at 1e-9). Returns log density of y, per row."""
+    lv = levels.to(q.dtype)
+    lower = torch.cat([torch.zeros(1, dtype=q.dtype), lv[:-1]])
+    upper = torch.cat([lv[1:], torch.ones(1, dtype=q.dtype)])
+    w = torch.clamp((upper - lower) / 2.0, min=1e-6)
+    logw = torch.log(w / w.sum())
+    sp = torch.empty_like(q)
+    sp[:, 0] = (q[:, 1] - q[:, 0]).abs()
+    sp[:, -1] = (q[:, -1] - q[:, -2]).abs()
+    sp[:, 1:-1] = (q[:, 2:] - q[:, :-2]).abs() / 2.0
+    sig = torch.clamp(mult * sp, min=1e-9)
+    z = (y[:, None] - q) / sig
+    comp = logw[None, :] - 0.5 * z * z - torch.log(sig) - 0.5 * math.log(2 * math.pi)
+    return torch.logsumexp(comp, dim=1)
 
 
 def make_corrector(hidden=64, per_level=False):
