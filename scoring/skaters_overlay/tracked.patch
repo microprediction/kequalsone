@@ -15,7 +15,7 @@ index 49a3277..61965e1 100644
 +benchmarks/vn_cache.log
 +benchmarks/vn_heads/
 diff --git a/benchmarks/arm_adapters.py b/benchmarks/arm_adapters.py
-index e64c976..e34c142 100644
+index e64c976..8fd0e7b 100644
 --- a/benchmarks/arm_adapters.py
 +++ b/benchmarks/arm_adapters.py
 @@ -315,13 +315,25 @@ def tirex2_dists(ch, h=1, recon=None):
@@ -324,7 +324,7 @@ index e64c976..e34c142 100644
  _flowstate = None
  def flowstate_dists(ch, h=1, recon=None):
      """flowstate (IBM research checkpoint, SSM + functional-basis decoder):
-@@ -3863,6 +4109,73 @@ def make_registry(h=1):
+@@ -3863,6 +4109,76 @@ def make_registry(h=1):
          "Timestral-28M(q21)":  lambda ch: timestral_dists(ch, h, "28M", "q21"),
          "Timestral-123M(q21)": lambda ch: timestral_dists(ch, h, "123M", "q21"),
          "Timestral-209M(q21)": lambda ch: timestral_dists(ch, h, "209M", "q21"),
@@ -343,6 +343,9 @@ index e64c976..e34c142 100644
 +        # the palindrome network and its equal-size control (palin_arm.py; heads from kequalsone training/palindrome_train.py)
 +        "Palin(q21)": lambda ch: __import__("palin_arm").palin_dists(ch, h, "palin"),
 +        "PalinCtl(q21)": lambda ch: __import__("palin_arm").palin_dists(ch, h, "control"),
++        # Timestral-28M with the self-evaluation corrector on its own forecasts (fmse_arm.py; head from kequalsone fm_selfeval_train.py)
++        "TimestralSE(q21)": lambda ch: __import__("fmse_arm").fmse_dists(ch, h),
++        "TimestralSE(q21)+rep": rep_wrap(lambda ch: __import__("fmse_arm").fmse_dists(ch, h), h),
 +        "Palin(q21)+rep": rep_wrap(lambda ch: __import__("palin_arm").palin_dists(ch, h, "palin"), h),
 +        "PalinCtl(q21)+rep": rep_wrap(lambda ch: __import__("palin_arm").palin_dists(ch, h, "control"), h),
 +        "ViewMean(q21)": lambda ch: __import__("viewnet").viewmean_dists(ch, h),       # the views as layer 1; consensus only

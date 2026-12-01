@@ -1,0 +1,6 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+weekly:econ,Timestral-28M-ft(mix)(q21),1122,457,638,27,0.0452,0.0239,0.1450,0.9614
+weekly:econ,Timestral-28M-ft(mix)(q21)+rep,1122,509,576,37,0.0534,0.0264,0.1846,0.9801
+weekly:econ,TimestralSE(q21),1122,430,663,29,0.0535,0.0198,0.1333,0.9619
+weekly:econ,TimestralSE(q21)+rep,1122,489,599,34,0.0536,0.0238,0.1762,0.9764
+weekly:econ,laplace,1122,348,455,319,-0.0031,-0.3116,0.0929,1.0879

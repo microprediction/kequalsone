@@ -1,0 +1,5 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+m4-hourly:econ,Timestral-28M(q21)+rep,200,1,190,9,0.0000,0.0000,0.0000,1.0000
+m4-hourly:econ,TimestralSE(q21),200,12,184,4,-0.0010,-0.0250,0.0236,0.9999
+m4-hourly:econ,TimestralSE(q21)+rep,200,13,183,4,-0.0020,-0.0255,0.0241,1.0000
+m4-hourly:econ,laplace,200,63,100,37,0.0010,-0.1338,0.2639,1.0185

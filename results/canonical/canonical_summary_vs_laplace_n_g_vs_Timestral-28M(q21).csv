@@ -1,0 +1,5 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+gifttest:econ,Timestral-28M(q21)+rep,300,7,287,6,0.0000,0.0000,0.0000,1.0000
+gifttest:econ,TimestralSE(q21),214,10,179,25,-0.0079,-0.0540,0.0140,0.9933
+gifttest:econ,TimestralSE(q21)+rep,214,10,188,16,-0.0070,-0.0491,0.0163,0.9943
+gifttest:econ,laplace,300,29,234,37,0.0038,-0.0712,0.1093,1.0378
