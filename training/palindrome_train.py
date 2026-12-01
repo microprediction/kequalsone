@@ -1,0 +1,150 @@
+"""Train the palindrome (kequalsone.palindrome) and its equal-size control on the skaters weekly corpus, train families only.
+
+    SKATERS=~/skaters PAL_STEPS=3000 python training/palindrome_train.py        # -> runs/palin/<tag>/{palin,control}.pt, log.json
+
+Windows: WARM + CTX changes (the stages' scans warm up over WARM, the centre sees the last CTX) and the next change as target.
+Losses: pinball at every depth (C, B, A, X) in scale-free units (the raw context's RMS), averaged; the control has the X loss
+only. Dev: 10% of the train families (by family key), pinball on the next change in RMS units, the same for both models.
+"""
+from __future__ import annotations
+import json
+import os
+import sys
+import time
+import zlib
+
+import numpy as np
+import torch
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SK = os.environ.get("SKATERS", os.path.join(os.path.dirname(HERE), "..", "skaters"))
+sys.path.insert(0, os.path.join(HERE, "..", "src"))
+sys.path.insert(0, os.path.join(SK, "benchmarks"))
+sys.path.insert(0, os.path.join(SK, "src"))
+import kequalsone.palindrome as P                  # noqa: E402
+from learned_split import split_of                 # noqa: E402
+import fred_universe as fu                         # noqa: E402
+
+ARM = os.environ.get("PAL_ARM", "weekly")
+TAG = os.environ.get("PAL_TAG", "weekly")
+WARM, CTX = int(os.environ.get("PAL_WARM", 128)), int(os.environ.get("PAL_CTX", 128))
+HIDDEN = int(os.environ.get("PAL_HIDDEN", 256))
+STEPS = int(os.environ.get("PAL_STEPS", 3000))
+BATCH = int(os.environ.get("PAL_BATCH", 256))
+LR = float(os.environ.get("PAL_LR", 1e-3))
+EVAL_EVERY = int(os.environ.get("PAL_EVAL", 100))
+SEED = int(os.environ.get("PAL_SEED", 0))
+OUT = os.path.join(HERE, "runs", "palin", TAG)
+L = WARM + CTX
+torch.set_num_threads(int(os.environ.get("PAL_THREADS", 6)))
+
+
+def load():
+    """Train families only; a dev set of about 10% of the SERIES, whole families, chosen by family hash order (families are very
+    unequal in size, so a plain hash of the family would make the dev share anything from 3% to 45%)."""
+    by_fam = {}
+    with open(os.path.join(SK, "benchmarks", "preds", f"_corpus_{ARM}.jsonl")) as fh:
+        for line in fh:
+            r = json.loads(line)
+            if split_of(r["sid"]) != "train":
+                continue
+            ch = np.asarray(r["ch"][-1000:], dtype=np.float64)
+            if len(ch) < L + 40:
+                continue
+            by_fam.setdefault(fu.family(r["sid"]), []).append(ch)
+    total = sum(len(v) for v in by_fam.values())
+    tr, dv, n_dev = [], [], 0
+    for fam in sorted(by_fam, key=lambda f: zlib.crc32((f + "|pal").encode())):
+        if n_dev < 0.1 * total and len(by_fam[fam]) <= 0.05 * total:      # no single family may be most of the dev set
+            dv += by_fam[fam]; n_dev += len(by_fam[fam])
+        else:
+            tr += by_fam[fam]
+    return tr, dv
+
+
+def batch(series, rng, n):
+    """Windows whose centre context is not identically zero (a flat context has no scale; neither model can learn from it)."""
+    X = np.empty((n, L)); Y = np.empty(n)
+    i = 0
+    while i < n:
+        s = series[rng.integers(len(series))]
+        t = rng.integers(L, len(s))
+        if np.any(s[t - CTX:t] != 0.0):
+            X[i] = s[t - L:t]; Y[i] = s[t]; i += 1
+    return torch.tensor(X), torch.tensor(Y)
+
+
+def scale_of(X):
+    return torch.sqrt((X[:, -CTX:] ** 2).mean(dim=1)) + 1e-12
+
+
+def losses(model, X, Y):
+    res = model(X, Y)
+    s = scale_of(X)
+    out = {}
+    if "tC" in res:
+        # the inner targets are in units of stage B's running sigma; where that sigma has collapsed (a still stretch) a target
+        # of thousands of sigma would swamp the batch, so the inner losses see it clipped at 50 sigma
+        tB = torch.clamp(res["tB"], -50.0, 50.0)
+        out["C"] = P.pinball(res["qC"], model.C.g(tB))
+        out["B"] = P.pinball(res["qB"], tB)
+        out["A"] = P.pinball(res["qA"] / s[:, None], res["tA"] / s)
+    out["X"] = P.pinball(res["qX"] / s[:, None], Y / s)
+    return out
+
+
+def main():
+    torch.manual_seed(SEED)
+    rng = np.random.default_rng(SEED)
+    tr, dv = load()
+    os.makedirs(OUT, exist_ok=True)
+    models = {"palin": P.Palindrome(CTX, HIDDEN), "control": P.Control(CTX, HIDDEN)}
+    # the stages' few scalar parameters (gates, alpha, lambda) may take their own learning rate (PAL_STAGE_LR; default LR):
+    # at the centre's rate the gates, initialised near zero, barely move in a few thousand steps
+    stage_lr = float(os.environ.get("PAL_STAGE_LR", LR))
+    pal = models["palin"]
+    stage_params = list(pal.A.parameters()) + list(pal.B.parameters()) + list(pal.C.parameters())
+    opts = {"palin": torch.optim.AdamW([{"params": pal.f.parameters(), "lr": LR},
+                                        {"params": stage_params, "lr": stage_lr, "weight_decay": 0.0}], weight_decay=1e-4),
+            "control": torch.optim.AdamW(models["control"].parameters(), lr=LR, weight_decay=1e-4)}
+    nparams = {k: sum(p.numel() for p in m.parameters()) for k, m in models.items()}
+    print(f"[palin] train series {len(tr)}, dev {len(dv)}; L={L} ctx={CTX}; params {nparams}", flush=True)
+    dev_rng = np.random.default_rng(123)
+    Xd, Yd = batch(dv, dev_rng, 2048)
+    log = []; best = {k: (float("inf"), None) for k in models}
+    t0 = time.time()
+    for step in range(1, STEPS + 1):
+        X, Y = batch(tr, rng, BATCH)
+        rec = {"step": step}
+        for k, m in models.items():
+            m.train()
+            ls = losses(m, X, Y)
+            loss = sum(ls.values()) / len(ls)
+            opts[k].zero_grad(); loss.backward()
+            torch.nn.utils.clip_grad_norm_(m.parameters(), 5.0)
+            opts[k].step()
+            rec[k] = {n: round(v.item(), 5) for n, v in ls.items()}
+        if step % EVAL_EVERY == 0 or step == STEPS:
+            for k, m in models.items():
+                m.eval()
+                with torch.no_grad():
+                    dl = losses(m, Xd, Yd)
+                rec[k + "_dev"] = {n: round(v.item(), 5) for n, v in dl.items()}
+                if dl["X"].item() < best[k][0]:
+                    best[k] = (dl["X"].item(), step)
+                    torch.save(m.state_dict(), os.path.join(OUT, f"{k}.pt"))
+            pal = models["palin"]
+            rec["stages"] = {"gates": [round(g, 3) for g in pal.A.gates().tolist()], "alpha": round(pal.B.alpha.item(), 4),
+                             "lambda": round(pal.C.lmbda.item(), 4)}
+            print(f"step {step:5d}  dev X pinball  palin {rec['palin_dev']['X']:.5f}  control {rec['control_dev']['X']:.5f}  "
+                  f"| palin dev C {rec['palin_dev']['C']:.4f}  gates {rec['stages']['gates']}  alpha {rec['stages']['alpha']}  "
+                  f"lambda {rec['stages']['lambda']}  ({time.time() - t0:.0f}s)", flush=True)
+        log.append(rec)
+        if step % EVAL_EVERY == 0:
+            json.dump({"best": best, "log": log, "params": nparams}, open(os.path.join(OUT, "log.json"), "w"))
+    json.dump({"best": best, "log": log, "params": nparams}, open(os.path.join(OUT, "log.json"), "w"))
+    print(f"[palin] best dev X pinball: palin {best['palin'][0]:.5f} @ {best['palin'][1]}, control {best['control'][0]:.5f} @ {best['control'][1]}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
