@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kequalsone"
+version = "0.0.1"
+description = "Placeholder: models and tools for forecasting the next data point (horizon k = 1)."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+  "Development Status :: 1 - Planning",
+  "Intended Audience :: Science/Research",
+  "Topic :: Scientific/Engineering",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kequalsone"]
+
+[project.urls]
+Homepage = "https://github.com/microprediction/kequalsone"
