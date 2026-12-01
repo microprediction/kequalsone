@@ -45,6 +45,13 @@
   around the control it recovers 0.15 nats. The self-evaluating palindrome still beats the self-evaluating control on log score
   (55 wins / 300 draws / 45 losses, +0.036 nats; 96 / 24 with the repeat wrapper) and ties it on CRPS. Against Timestral-28M it is
   2.5% worse on CRPS and 0.08-0.12 nats behind.
+* **When the input coordinate is wrong, the stack earns its place.** Fed the levels of a positive multiplicative series (exp of
+  a standardised level built from the corpus), the palindrome beats the equal-size control by about 35% (0.230 vs 0.353 dev
+  pinball, better on 81% of windows) in either stage order. Neither order found the log coordinate: filters-first differenced
+  the series (EMA and difference gates open), coordinate-first switched every filter off and used a fast running standardize
+  (rate 0.35) with λ drifting above 1. A fast running scale is a cheap substitute for the log, which is also what laplace's
+  pool weights say. The initialisation check on raw changes (gates started at 0.5, λ at 0.6 or 1.4) converged to the same
+  filters-off, λ = 1 solution as the near-zero start, so switching the stack off there is not an artefact of initialisation.
 * **A gradient-boosted tree baseline** on scaled lags of the changes, for the one-step benchmark and as an extra expert in a
   learned mixture.
 * **A learned mixture of experts** (laplace, an orbit-augmented laplace, the fine-tuned model with a repeat wrapper), which
