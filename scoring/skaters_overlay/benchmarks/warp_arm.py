@@ -151,9 +151,9 @@ def warp_dists(ch, h=1, rung="R2b"):
     """The last TEST one-step predictives for ``ch`` under the given rung, as WarpDist objects."""
     if h != 1:
         return None                                       # the head was trained on one-step PITs
-    if rung in ("PT", "PF"):                              # laplace-state features only, like R1; weights over the tree's grid
+    if rung in ("PT", "PF", "PT2", "PF2"):                # PT/PF: laplace state (as R1); PT2/PF2: + Timestral quantiles (as R2a)
         try:
-            dists, X = _features(ch, "R1")
+            dists, X = _features(ch, "R2a" if rung.endswith("2") else "R1")
             m = _partition(rung)
             w = m["model"].bin_weights(X)
             lam = float(m["lam"])
