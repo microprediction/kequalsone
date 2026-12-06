@@ -36,6 +36,7 @@ TAG = os.environ.get("W_TAG", "")                       # suffix on the tapes_*,
 HIST = int(os.environ.get("W_HIST", 0))                  # clip each series to its last HIST values, as run_arm.py does (0 = no clip)
 TEST = int(os.environ.get("FM_TEST", 64))
 NBINS = int(os.environ.get("W_BINS", 20))
+MAXSERIES = int(os.environ.get("W_MAXSERIES", 0))       # cap on series in the tapes (0 = all), in corpus order
 NLAG = 8
 FLOOR = -20.0
 _ND = statistics.NormalDist()
@@ -91,6 +92,8 @@ def build_tapes():
             r = json.loads(line); ch = r["ch"][-HIST:] if HIST else r["ch"]
             if len(ch) < TEST + 60 or not all(math.isfinite(v) for v in ch):
                 continue
+            if MAXSERIES and len(out["sid"]) >= MAXSERIES:
+                break
             tp = pit_tape(ch)
             out["sid"].append(r["sid"]); out["side"].append(learned_split.split_of(r["sid"]))
             out["lp"].append(tp["lp"]); out["u"].append(tp["u"]); out["X"].append(tp["X"]); out["n"].append(len(tp["u"]))

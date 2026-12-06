@@ -90,6 +90,13 @@ CPU only. The logs of the reported runs are in `results/logs/` (`gift_official_*
 * `skaters/benchmarks/manager_train.py` trains the learned mixture over experts; `manager_arm.py` is the arm. The trained heads
   are in the overlay under `benchmarks/mgr_heads/`.
 * `skaters/benchmarks/gbt_train.py` trains the gradient-boosted baseline (scikit-learn). Not yet scored.
+* The partition-tree / forest PIT warp (skaters#423): `partition_warp.py` (model), `warp_pt_train.py` (step 1, laplace-state
+  features, weekly), `warp_pt_r2.py` (step 2, adds Timestral's 21 quantiles; held-out tables split continuous/sticky ×
+  design/fresh). `scoring/pt_freq_driver.sh` runs tapes → Timestral features → fixed-bin ladder → partition fits for monthly
+  (first 3,000 series, `W_MAXSERIES`) and M4 hourly. Fitted heads for all three are in the overlay under `benchmarks/warp_heads/`
+  (`*_PT2.pkl` / `*_PF2.pkl` are the Timestral-feature fits; the canonical `Warp-PT` / `Warp-PF` rungs in `warp_arm.py` still
+  use the laplace-feature `*_PT.pkl` / `*_PF.pkl`). Logs in `results/logs/` (`warp_pt_r2_weekly.log`, `pt_monthly_*`,
+  `pt_m4-hourly_*`); summary in `results/warp_2026-12-06.md`.
 * The fractional-view arms are `Timestral-28M-fd<d>(q21)` in the registry, and the package's `kequalsone.views` is the same
   construction.
 

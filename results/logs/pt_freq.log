@@ -1,0 +1,27 @@
+[12-05 22:51:50] building m4-hourly corpus cache from the local M4 file
+  [m4-hourly] 200 ...
+  [m4-hourly] 400 ...
+[m4-hourly] cached 414 series in 0s -> /Users/petercotton/github/skaters/benchmarks/preds/_corpus_m4-hourly.jsonl
+[12-05 22:51:50] [monthly] tapes (cap 3000)
+[12-05 23:21:24] [monthly] saved /Users/petercotton/github/tsfm-finetune/runs/tapes_monthly_h1000.npz: 3000 series, 1690791 steps
+[12-05 23:21:24] [monthly] Timestral features
+[12-05 23:53:08] [monthly] saved /Users/petercotton/github/tsfm-finetune/runs/t5_monthly_h1000.npz
+[12-05 23:53:08] [monthly] fixed-bin ladder
+R0 unconditional                               alpha 1.00 dev +0.01606 | held-out n=1763 W/D/L 464/1188/111 median +0.0105 [+0.0087,+0.0124] mean +0.0286 nats vs laplace
+R1 + laplace state                             alpha 1.00 dev +0.09273 | held-out n=1763 W/D/L 490/1192/81 median +0.0297 [+0.0248,+0.0354] mean +0.0914 nats vs laplace
+R2a + Timestral quantiles in laplace coords    alpha 1.00 dev +0.19199 | held-out n=1763 W/D/L 817/918/28 median +0.1025 [+0.0947,+0.1154] mean +0.1954 nats vs laplace
+R2b + Timestral decoder state                  alpha 1.00 dev +0.20578 | held-out n=1763 W/D/L 719/1002/42 median +0.1019 [+0.0889,+0.1126] mean +0.1895 nats vs laplace
+[12-05 23:53:23] [monthly] partition fits
+[12-05 23:54:08] [monthly] done: /private/tmp/claude-501/-Users-petercotton-github-skaters/b781c57e-de6d-4d36-a466-1594eab5746c/scratchpad/pt_monthly_r2.log
+[12-05 23:54:08] [m4-hourly] tapes (cap 0)
+[12-06 00:04:03] [m4-hourly] saved /Users/petercotton/github/tsfm-finetune/runs/tapes_m4-hourly_h1000.npz: 414 series, 352672 steps
+[12-06 00:04:03] [m4-hourly] Timestral features
+[12-06 00:14:11] [m4-hourly] saved /Users/petercotton/github/tsfm-finetune/runs/t5_m4-hourly_h1000.npz
+[12-06 00:14:11] [m4-hourly] fixed-bin ladder
+R0 unconditional                               alpha 1.00 dev +0.03507 | held-out n=205 W/D/L 63/100/42 median -0.0113 [-0.0275,+0.0017] mean +0.0536 nats vs laplace
+R1 + laplace state                             alpha 1.00 dev +0.16657 | held-out n=205 W/D/L 72/118/15 median +0.0501 [+0.0205,+0.0882] mean +0.1958 nats vs laplace
+R2a + Timestral quantiles in laplace coords    alpha 1.00 dev +0.34133 | held-out n=205 W/D/L 111/91/3 median +0.1861 [+0.1395,+0.2480] mean +0.3875 nats vs laplace
+R2b + Timestral decoder state                  alpha 1.00 dev +0.46158 | held-out n=205 W/D/L 106/93/6 median +0.1929 [+0.1512,+0.2553] mean +0.4265 nats vs laplace
+[12-06 00:14:23] [m4-hourly] partition fits
+[12-06 00:14:31] [m4-hourly] done: /private/tmp/claude-501/-Users-petercotton-github-skaters/b781c57e-de6d-4d36-a466-1594eab5746c/scratchpad/pt_m4-hourly_r2.log
+[12-06 00:14:31] all done

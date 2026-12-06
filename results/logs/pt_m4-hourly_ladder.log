@@ -1,0 +1,5 @@
+[m4-hourly] train 170, dev 39, held-out 205 series; rows with Timestral features only; bins 20
+R0 unconditional                               alpha 1.00 dev +0.03507 | held-out n=205 W/D/L 63/100/42 median -0.0113 [-0.0275,+0.0017] mean +0.0536 nats vs laplace
+R1 + laplace state                             alpha 1.00 dev +0.16657 | held-out n=205 W/D/L 72/118/15 median +0.0501 [+0.0205,+0.0882] mean +0.1958 nats vs laplace
+R2a + Timestral quantiles in laplace coords    alpha 1.00 dev +0.34133 | held-out n=205 W/D/L 111/91/3 median +0.1861 [+0.1395,+0.2480] mean +0.3875 nats vs laplace
+R2b + Timestral decoder state                  alpha 1.00 dev +0.46158 | held-out n=205 W/D/L 106/93/6 median +0.1929 [+0.1512,+0.2553] mean +0.4265 nats vs laplace

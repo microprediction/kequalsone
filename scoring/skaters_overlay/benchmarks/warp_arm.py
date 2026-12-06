@@ -138,10 +138,30 @@ def _features(ch, rung):
     return _last["dists"], np.concatenate([_last[b] for b in blocks], 1)
 
 
+def _partition(rung):
+    """The partition tree ("PT") or forest ("PF") warp (partition_warp.py, fit by warp_pt_train.py), with its shrinkage."""
+    if rung not in _heads:
+        import pickle
+        with open(f"{os.environ['WARP_HEADS']}{rung}.pkl", "rb") as fh:
+            _heads[rung] = pickle.load(fh)
+    return _heads[rung]
+
+
 def warp_dists(ch, h=1, rung="R2b"):
     """The last TEST one-step predictives for ``ch`` under the given rung, as WarpDist objects."""
     if h != 1:
         return None                                       # the head was trained on one-step PITs
+    if rung in ("PT", "PF"):                              # laplace-state features only, like R1; weights over the tree's grid
+        try:
+            dists, X = _features(ch, "R1")
+            m = _partition(rung)
+            w = m["model"].bin_weights(X)
+            lam = float(m["lam"])
+            w = (1.0 - lam) / w.shape[1] + lam * w
+            return [WarpDist(d, wi) for d, wi in zip(dists, w)]
+        except Exception as e:                            # noqa: BLE001
+            print(f"  warp {rung} failed: {type(e).__name__}: {e}", flush=True)
+            return None
     try:
         import torch
         dists, X = _features(ch, rung)
