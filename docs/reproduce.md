@@ -94,9 +94,16 @@ CPU only. The logs of the reported runs are in `results/logs/` (`gift_official_*
   features, weekly), `warp_pt_r2.py` (step 2, adds Timestral's 21 quantiles; held-out tables split continuous/sticky ×
   design/fresh). `scoring/pt_freq_driver.sh` runs tapes → Timestral features → fixed-bin ladder → partition fits for monthly
   (first 3,000 series, `W_MAXSERIES`) and M4 hourly. Fitted heads for all three are in the overlay under `benchmarks/warp_heads/`
-  (`*_PT2.pkl` / `*_PF2.pkl` are the Timestral-feature fits; the canonical `Warp-PT` / `Warp-PF` rungs in `warp_arm.py` still
+  (`*_PT2.pkl` / `*_PF2.pkl` are the Timestral-feature fits, canonical rungs `Warp-PT2` / `Warp-PF2`; `Warp-PT` / `Warp-PF`
   use the laplace-feature `*_PT.pkl` / `*_PF.pkl`). Logs in `results/logs/` (`warp_pt_r2_weekly.log`, `pt_monthly_*`,
   `pt_m4-hourly_*`); summary in `results/warp_2026-12-06.md`.
+* Atoms (skaters#423 follow-up). `warp_train.py atoms` builds the atom intervals; `W_ATOM=rand W_HEADTAG=_ar warp_train.py
+  ladder` fits the heads on atom-randomised PITs; `warp_atoms_eval.py` fits `PT2_ar` / `PF2_ar` and scores point / proper /
+  repeat-event on the tapes. In the canonical arms, `WARP_ATOM_SCORE=avg` scores atom rows by P\*(atom)/P(atom), `Warp-I`
+  is laplace through the same machinery, and an `_ar` suffix selects the randomised heads. `scoring/rescore_all.sh` re-scores
+  the Warp rows after the two arm fixes; `scoring/atoms_driver.sh` runs the atom pipeline; `scoring/mix_driver.sh` runs
+  `warp_atom_mix.py` (an explicit atom at the repeat). The draft correction for skaters#423 is
+  `results/issue423_correction_draft.md` (not posted).
 * The fractional-view arms are `Timestral-28M-fd<d>(q21)` in the registry, and the package's `kequalsone.views` is the same
   construction.
 

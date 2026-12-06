@@ -1,0 +1,6 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+weekly:econ,Warp-PF,1122,385,468,269,0.0090,-0.1322,1.2055,1.0315
+weekly:econ,Warp-PF2,1122,367,604,151,0.0181,-0.0431,0.9508,1.0064
+weekly:econ,Warp-PT2,1122,349,633,140,0.0026,-0.0669,0.8687,1.0118
+weekly:econ,Warp-R1,1122,97,481,544,-0.1172,-0.3697,-0.0065,1.0494
+weekly:econ,laplace,1122,70,409,643,-0.2601,-1.4317,-0.0274,1.0865

@@ -1,0 +1,7 @@
+benchmarks/ev_pt2_weekly/arms__weekly.csv kept 71808 of 430848
+[10:11] benchmarks/ev_pt2_weekly: [run_arm] done: scored 1122, skipped 0 (too short)
+benchmarks/ev_pt2_monthly/arms__monthly.csv kept 74432 of 372160
+[10:48] benchmarks/ev_pt2_monthly: [run_arm] done: scored 1163, skipped 0 (too short)
+benchmarks/ev_pt/arms__weekly.csv kept 97408 of 389632
+[11:53] benchmarks/ev_pt: [run_arm] done: scored 1522, skipped 0 (too short)
+[11:53] all done

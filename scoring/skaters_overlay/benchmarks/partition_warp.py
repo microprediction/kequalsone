@@ -186,6 +186,20 @@ class PartitionTree:
         return np.log((1.0 - lam) + lam * r)
 
 
+def log_r_atom(model, X, u, ov, is_atom, lam=1.0):
+    """log r at u, except on atom rows: the average of r over the atom's interval (ov: per-grid-bin overlap
+    fractions summing to 1 per row), i.e. log(P*(atom) / P(atom)). Works for a tree or a forest."""
+    W = model.bin_weights(X)
+    gidx = np.clip((np.asarray(u, dtype=float) * model.G).astype(int), 0, model.G - 1)
+    r_pt = model.G * W[np.arange(len(gidx)), gidx]
+    r_at = model.G * (W * ov).sum(1)
+    r = np.where(is_atom, r_at, r_pt)
+    return np.log((1.0 - lam) + lam * r)
+
+
+PartitionTree.log_r_atom = log_r_atom
+
+
 class PartitionForest:
     def __init__(self, n_trees=8, feature_frac=0.6, bootstrap=0.7, **tree_kw):
         self.n_trees, self.feature_frac, self.bootstrap, self.tree_kw = int(n_trees), float(feature_frac), float(bootstrap), tree_kw
@@ -211,3 +225,6 @@ class PartitionForest:
         gidx = np.clip((np.asarray(u) * self.G).astype(int), 0, self.G - 1)
         r = self.G * W[np.arange(len(gidx)), gidx]
         return np.log((1.0 - lam) + lam * r)
+
+
+PartitionForest.log_r_atom = log_r_atom

@@ -70,21 +70,38 @@ def _head(rung):
 class WarpDist:
     """laplace's Dist re-weighted over probability bins; the interface the canonical writer reads."""
 
-    def __init__(self, base, w):
+    def __init__(self, base, w, delta=None):
         self.base = base
         self.w = np.asarray(w, dtype=float)
         self.B = len(self.w)
         self.cum = np.concatenate([[0.0], np.cumsum(self.w)])
         self._q = None
+        self.delta = delta                                # atom half-width; None = the point convention (no atom treatment)
+
+    def _atom_log_ratio(self, y):
+        """log(P*(atom)/P(atom)) if y is an atom of the base (warp_train.atom_interval), else None."""
+        if self.delta is None:
+            return None
+        import warp_train as W
+        a, b = W.atom_interval(self.base, y, self.delta)
+        if a is None:
+            return None
+        ov = W.overlap_weights(np.array([a]), np.array([b]), self.B)[0]
+        return math.log(max(self.B * float(np.dot(self.w, ov)), 1e-300))
 
     def _bin(self, u):
-        return min(max(int(u * self.B), 0), self.B - 1)
+        # the heads were fit on float32 PITs (warp_train tapes); bin in the same precision. At a symmetric laplace atom
+        # u = 0.49999999999999994 in float64 but 0.5 in float32, i.e. the other side of the bin boundary at 1/2.
+        return min(max(int(float(np.float32(u)) * self.B), 0), self.B - 1)
 
     def logpdf(self, y):
         lp = self.base.logpdf(y)
         if not math.isfinite(lp):
             return lp
         lp = max(lp, _FLOOR)                              # as in the training tape
+        at = self._atom_log_ratio(y)
+        if at is not None:                                # at an atom: laplace's value times P*(atom) / P(atom)
+            return lp + at
         u = min(max(self.base.cdf(y), 1e-9), 1 - 1e-9)
         return lp + math.log(self.B * self.w[self._bin(u)])
 
@@ -120,7 +137,9 @@ class WarpDist:
 def _features(ch, rung):
     """(laplace Dists for the scored rows, feature matrix for this rung). One laplace pass + one Timestral
     pass per series, shared by the rungs."""
-    key = (len(ch), float(ch[0]), float(ch[-1]), float(sum(ch)))
+    # the whole series, not a summary: (len, first, last, sum) collided for sticky series that start and end on a
+    # repeat with zero net change, and the arm then scored the previous series' predictives (27 weekly fresh series)
+    key = np.asarray(ch, dtype=float).tobytes()
     if _last.get("key") != key:
         W = _warp()
         n_t = len(ch) - 1
@@ -147,31 +166,46 @@ def _partition(rung):
     return _heads[rung]
 
 
+def _deltas(ch, rows):
+    """Atom half-width per scored row (warp_train.atom_delta of the causal scale), or None per row unless
+    WARP_ATOM_SCORE=avg (then atoms are scored by P*(atom)/P(atom), the proper score; see warp_train)."""
+    if os.environ.get("WARP_ATOM_SCORE", "") != "avg":
+        return [None] * len(rows)
+    W = _warp(); sc = W.running_scale(ch)
+    return [W.atom_delta(sc[i]) for i in rows]
+
+
 def warp_dists(ch, h=1, rung="R2b"):
-    """The last TEST one-step predictives for ``ch`` under the given rung, as WarpDist objects."""
+    """The last TEST one-step predictives for ``ch`` under the given rung, as WarpDist objects.
+    Rungs: R1 / R2a / R2b (NN heads), PT / PF / PT2 / PF2 (partition tree / forest), I (identity: laplace through the
+    WarpDist machinery, e.g. its 100-level CRPS). A suffix "_ar" selects the heads fit on atom-randomised PITs."""
     if h != 1:
         return None                                       # the head was trained on one-step PITs
-    if rung in ("PT", "PF", "PT2", "PF2"):                # PT/PF: laplace state (as R1); PT2/PF2: + Timestral quantiles (as R2a)
+    base = rung[:-3] if rung.endswith("_ar") else rung
+    if base == "I":
+        dists, _ = _features(ch, "R1")
+        return [WarpDist(d, np.full(20, 1 / 20), dl) for d, dl in zip(dists, _deltas(ch, _last["rows"]))]
+    if base in ("PT", "PF", "PT2", "PF2"):                # PT/PF: laplace state (as R1); PT2/PF2: + Timestral quantiles (as R2a)
         try:
-            dists, X = _features(ch, "R2a" if rung.endswith("2") else "R1")
+            dists, X = _features(ch, "R2a" if base.endswith("2") else "R1")
             m = _partition(rung)
             w = m["model"].bin_weights(X)
             lam = float(m["lam"])
             w = (1.0 - lam) / w.shape[1] + lam * w
-            return [WarpDist(d, wi) for d, wi in zip(dists, w)]
+            return [WarpDist(d, wi, dl) for d, wi, dl in zip(dists, w, _deltas(ch, _last["rows"]))]
         except Exception as e:                            # noqa: BLE001
             print(f"  warp {rung} failed: {type(e).__name__}: {e}", flush=True)
             return None
     try:
         import torch
-        dists, X = _features(ch, rung)
+        dists, X = _features(ch, base)
         head, ck = _head(rung)
         x = torch.from_numpy(np.clip((X - ck["mu"]) / ck["sd"], -6, 6).astype(np.float32))
         with torch.no_grad():
             w = torch.softmax(head.logits(x, len(x)), dim=-1).numpy().astype(float)
         a = float(ck["alpha"])
         w = (1.0 - a) / w.shape[1] + a * w                # r = (1 - alpha) + alpha * r_head, in bin weights
-        return [WarpDist(d, wi) for d, wi in zip(dists, w)]
+        return [WarpDist(d, wi, dl) for d, wi, dl in zip(dists, w, _deltas(ch, _last["rows"]))]
     except Exception as e:                                # noqa: BLE001
         print(f"  warp {rung} failed: {type(e).__name__}: {e}", flush=True)
         return None

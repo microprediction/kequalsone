@@ -1,0 +1,21 @@
+[12-06 09:36] [weekly] randomised ladder
+R0 unconditional                               alpha 1.00 dev +0.07869 | held-out n=1522 W/D/L 256/748/518 median -0.0320 [-0.0402,-0.0259] mean +0.0233 nats vs laplace
+R1 + laplace state                             alpha 1.00 dev +0.30010 | held-out n=1522 W/D/L 437/960/125 median +0.0108 [+0.0037,+0.0194] mean +0.1927 nats vs laplace
+R2a + Timestral quantiles in laplace coords    alpha 1.00 dev +0.40176 | held-out n=1522 W/D/L 654/801/67 median +0.0840 [+0.0679,+0.1036] mean +0.2633 nats vs laplace
+R2b + Timestral decoder state                  alpha 1.00 dev +0.47391 | held-out n=1522 W/D/L 539/899/84 median +0.0661 [+0.0524,+0.0851] mean +0.2449 nats vs laplace
+[12-06 09:36] [weekly] tape evaluation
+[12-06 09:38] [weekly] tape evaluation done
+[12-06 09:38] [monthly] randomised ladder
+R0 unconditional                               alpha 1.00 dev +0.01556 | held-out n=1763 W/D/L 463/1186/114 median +0.0105 [+0.0089,+0.0122] mean +0.0285 nats vs laplace
+R1 + laplace state                             alpha 1.00 dev +0.09021 | held-out n=1763 W/D/L 478/1207/78 median +0.0288 [+0.0241,+0.0328] mean +0.0874 nats vs laplace
+R2a + Timestral quantiles in laplace coords    alpha 1.00 dev +0.19082 | held-out n=1763 W/D/L 804/914/45 median +0.1064 [+0.0950,+0.1191] mean +0.1963 nats vs laplace
+R2b + Timestral decoder state                  alpha 1.00 dev +0.20611 | held-out n=1763 W/D/L 707/1025/31 median +0.0997 [+0.0885,+0.1080] mean +0.1886 nats vs laplace
+[12-06 09:38] [monthly] tape evaluation
+[12-06 09:39] [monthly] tape evaluation done
+[12-06 09:39] [weekly] canonical (WARP_ATOM_SCORE=avg)
+[12-06 11:12] [weekly] [run_arm] done: scored 1122, skipped 0 (too short)
+[12-06 11:12] [weekly] summarized
+[12-06 11:12] [monthly] canonical (WARP_ATOM_SCORE=avg)
+[12-06 12:28] [monthly] [run_arm] done: scored 1163, skipped 0 (too short)
+[12-06 12:28] [monthly] summarized
+[12-06 12:28] all done
