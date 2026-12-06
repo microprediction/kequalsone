@@ -49,7 +49,7 @@ WARP = os.environ.get("MIX_WARP", "R2a")            # the NN head for the contin
 MAXS = int(os.environ.get("MIX_MAX", 0))            # cap on held-out series (smoke tests)
 NP = 100
 PG = (np.arange(NP) + 0.5) / NP
-PI_MIN = 1e-5
+PI_MIN = float(os.environ.get("MIX_PI_MIN", 1e-9))   # laplace often puts ~1 on a repeat, correctly; let pi follow it
 DMULT = (0.1, 1.0, 10.0)
 
 
@@ -99,11 +99,22 @@ def lap_mass(s):
     return np.where(np.isfinite(m), m, 0.0)
 
 
+def _lap_logit(s):
+    """laplace's mass in A on both log scales: log m and log(1 - m), so a linear head can follow it to 0 and to 1
+    (on weekly, 63% of the rows where laplace has an atom at 0 put more than 0.99 there, 42% exactly 1)."""
+    m = lap_mass(s)
+    return np.column_stack([np.log(m + 1e-9), np.log(1 - m + 1e-9)])
+
+
 FEATS = {
     "H": lambda s, h: h,
     "HL": lambda s, h: np.column_stack([h, np.log(lap_mass(s) + 1e-4), np.isfinite(s["ra"]).astype(float)]),
     "HLQ": lambda s, h: np.column_stack([h, np.log(lap_mass(s) + 1e-4), np.isfinite(s["ra"]).astype(float), s["X_q"]]),
+    "HLQ+logit": lambda s, h: np.column_stack([h, np.log(lap_mass(s) + 1e-4), np.isfinite(s["ra"]).astype(float), s["X_q"],
+                                               _lap_logit(s)]),
 }
+ATOM_COL = 12                                       # column of FEATS (any but "H"): indicator that laplace has an atom at 0
+GATES = ("2", "3")                                  # 2: quiet / rest; 3: quiet / laplace has the atom / rest
 
 
 def design_matrix(ss, fs):
@@ -137,16 +148,32 @@ def _logit_predict(m, X):
 QUIET = 6                                           # column of history(): repeats among the last 128 changes (fraction)
 
 
-def fit_head(X, y, l2):
-    """Gated: rows with no repeat among the last 128 changes get a constant (their train rate, ~0.1%); a single
-    logistic over all rows cannot get that low without hurting the rest. The others get the logistic."""
+def _segments(X, gate):
     q = X[:, QUIET] == 0
-    return dict(const=float((y[q].sum() + 0.5) / (q.sum() + 1)), lr=fit_logistic(X[~q], y[~q], l2=l2))
+    if gate == "3" and X.shape[1] > ATOM_COL:
+        a = ~q & (X[:, ATOM_COL] > 0)
+        return q, a, ~q & ~a
+    return q, np.zeros(len(X), bool), ~q
+
+
+def fit_head(X, y, l2, gate="2"):
+    """Gated: rows with no repeat among the last 128 changes get a constant (their train rate, ~0.1%); a single
+    logistic over all rows cannot get that low without hurting the rest. Gate "2": one logistic for the other rows;
+    gate "3": separate logistics for rows where laplace has an atom at 0 and rows where it does not."""
+    q, a, r = _segments(X, gate)
+    m = dict(gate=gate, const=float((y[q].sum() + 0.5) / (q.sum() + 1)), lr=fit_logistic(X[r], y[r], l2=l2))
+    if a.any():
+        m["lr_atom"] = fit_logistic(X[a], y[a], l2=l2)
+    return m
 
 
 def predict(m, X):
-    q = X[:, QUIET] == 0
-    p = np.where(q, m["const"], _logit_predict(m["lr"], X))
+    q, a, r = _segments(X, m.get("gate", "2"))
+    p = np.full(len(X), m["const"])
+    if r.any():
+        p[r] = _logit_predict(m["lr"], X[r])
+    if a.any():
+        p[a] = _logit_predict(m["lr_atom"], X[a])
     return np.clip(p, PI_MIN, 1 - PI_MIN)
 
 
@@ -175,23 +202,40 @@ def r_avg(w, a, b):
     return B * float(np.dot(w, ov))
 
 
-def row_scores(D, w, pi, y, delta, uy_int):
-    """Per predictive (lap, warp, mixL, mixW): log increment over laplace (per delta multiplier), crps, P(A)."""
+MIXES = (("mixL", "new", False), ("mixW", "new", True), ("mixW0", "old", True), ("mixWfb", "fb", True))
+# (name, pi head, warped continuous part). "fb": the new head, but pi = laplace's own mass in A where that is >= FB_MIN
+FB_MIN = 1 - 1e-6
+
+
+def fallback(pi, PL):
+    return min(PL, 1 - 1e-12) if PL >= FB_MIN else pi
+
+
+def row_scores(D, w, pis, y, delta, uy_int):
+    """Per predictive (lap, warp and the MIXES): log increment over laplace (per delta multiplier), crps, P(A).
+    pis: {"new": pi, "old": pi} for this row."""
     B = len(w); cum = np.concatenate([[0.0], np.cumsum(w)]); wu = np.full(B, 1.0 / B); cu = np.concatenate([[0.0], np.cumsum(wu)])
     out = {}
     rep = y == 0.0
+    a1, b1 = min(max(D.cdf(-delta), 0.0), 1.0), min(max(D.cdf(delta), 0.0), 1.0)
+    pis = dict(pis, fb=fallback(pis["new"], b1 - a1))
+    out["pis"] = pis
     for mult in DMULT:
         dl = delta * mult
         a, b = min(max(D.cdf(-dl), 0.0), 1.0), min(max(D.cdf(dl), 0.0), 1.0)
         PL = max(b - a, 1e-12)
         PW = max(PL * r_avg(w, a, b), 1e-12)
         if rep:
-            inc = dict(warp=math.log(PW / PL), mixL=math.log(pi / PL), mixW=math.log(pi / PL))
+            inc = dict(warp=math.log(PW / PL))
+            for n, h, _ in MIXES:
+                inc[n] = math.log(pis[h] / PL)
         else:
             ua, ub = uy_int
             rw = r_avg(w, ua, ub) if ua is not None else B * w[min(max(int(np.float32(min(max(D.cdf(y), 1e-9), 1 - 1e-9)) * B), 0), B - 1)]
             lw = math.log(max(rw, 1e-300))
-            inc = dict(warp=lw, mixL=math.log((1 - pi) / max(1 - PL, 1e-12)), mixW=math.log((1 - pi) / max(1 - PW, 1e-12)) + lw)
+            inc = dict(warp=lw)
+            for n, h, warped in MIXES:
+                inc[n] = (math.log((1 - pis[h]) / max(1 - PW, 1e-12)) + lw) if warped else math.log((1 - pis[h]) / max(1 - PL, 1e-12))
         out[mult] = (inc, PL, PW)
     # CRPS on the 100-level grid; the window at delta x 1
     dl = delta
@@ -200,7 +244,7 @@ def row_scores(D, w, pi, y, delta, uy_int):
     def q_lap(u):
         return D.quantile(min(max(u, 1e-9), 1 - 1e-9))
 
-    def q_mix(wv, cv):
+    def q_mix(wv, cv, pi):
         Fa, Fb = warp_cdf(wv, cv, a), warp_cdf(wv, cv, b); m = min(max(Fb - Fa, 0.0), 1 - 1e-9)
         c0 = (1 - pi) * Fa / (1 - m); qs = []
         for p in PG:
@@ -216,7 +260,9 @@ def row_scores(D, w, pi, y, delta, uy_int):
 
     q_l = np.array([q_lap(p) for p in PG])
     q_w = np.array([q_lap(warp_uq(w, cum, p)) for p in PG])
-    out["crps"] = dict(lap=crps(q_l), warp=crps(q_w), mixL=crps(q_mix(wu, cu)), mixW=crps(q_mix(w, cum)))
+    out["crps"] = dict(lap=crps(q_l), warp=crps(q_w))
+    for n, h, warped in MIXES:
+        out["crps"][n] = crps(q_mix(w, cum, pis[h]) if warped else q_mix(wu, cu, pis[h]))
     return out
 
 
@@ -229,17 +275,34 @@ def main():
     train = [s for s in train_all if zlib.crc32(s["sid"].encode()) % 5 != 0]
     print(f"[mix] {ARM}: train {len(train)}, dev {len(dev)}, held-out {len(valid)} ({time.time() - t0:.0f}s)", flush=True)
 
-    best = None
-    for fs in FEATS:
-        Xt, yt = design_matrix(train, fs); Xd, yd = design_matrix(dev, fs)
-        for l2 in (1e-4, 1e-3, 1e-2):
-            m = fit_head(Xt, yt, l2=l2); ll = logloss(predict(m, Xd), yd)
-            print(f"  pi head {fs:4s} l2 {l2:.0e}: dev log-loss {ll:.4f} (repeat rate {yd.mean():.3f}, const "
-                  f"{logloss(np.full_like(yd, np.clip(yt.mean(), PI_MIN, 1 - PI_MIN)), yd):.4f})", flush=True)
-            if best is None or ll < best[0]:
-                best = (ll, fs, l2, m)
-    _, FS, L2, HEAD = best
-    print(f"  chosen: {FS}, l2 {L2:.0e}", flush=True)
+    global PI_MIN
+    heads = {}
+    # "old": the first head (features H / HL / HLQ, gate 2, pi clipped at 1e-5), kept for the side-by-side;
+    # "new": any feature set incl. laplace's mass in logit form, gate 2 or 3, pi clipped at MIX_PI_MIN.
+    for tag, fsets, gates, pmin in (("old", ("H", "HL", "HLQ"), ("2",), 1e-5),
+                                    ("new", tuple(FEATS), GATES, float(os.environ.get("MIX_PI_MIN", 1e-9)))):
+        PI_MIN = pmin; best = None
+        for fs in fsets:
+            Xt, yt = design_matrix(train, fs); Xd, yd = design_matrix(dev, fs)
+            for gate in gates:
+                if gate == "3" and fs == "H":
+                    continue
+                for l2 in (1e-4, 1e-3, 1e-2):
+                    m = fit_head(Xt, yt, l2=l2, gate=gate); ll = logloss(predict(m, Xd), yd)
+                    print(f"  [{tag}] pi head {fs:9s} gate {gate} l2 {l2:.0e}: dev log-loss {ll:.5f}", flush=True)
+                    if best is None or ll < best[0]:
+                        best = (ll, fs, l2, m)
+        ll, fs, l2, m = best; m.update(features=fs, l2=l2, pi_min=pmin, dev_logloss=ll)
+        heads[tag] = m
+        print(f"  [{tag}] chosen: {fs}, gate {m['gate']}, l2 {l2:.0e}, dev log-loss {ll:.5f}", flush=True)
+    import pickle
+    with open(os.path.join(W.HEADS, f"warp_{ARM}{TAG}_atom.pkl"), "wb") as fh:
+        pickle.dump(heads["new"], fh)
+
+    def pi_of(tag, s, h):
+        global PI_MIN
+        PI_MIN = heads[tag]["pi_min"]
+        return predict(heads[tag], FEATS[heads[tag]["features"]](s, h))
 
     wh = E.nn_head(WARP, "_ar")
     design = set()
@@ -251,30 +314,33 @@ def main():
         fresh = fresh[:MAXS]
     print(f"  fresh held-out: {len(fresh)}", flush=True)
 
-    names = ("warp", "mixL", "mixW")
+    names = ("warp",) + tuple(n for n, _, _ in MIXES)
     R = []
     for k, s in enumerate(fresh):
         ch = s["ch"]; n_t = len(ch) - 1; rows = list(range(n_t - WIN, n_t))
         assert list(s["rows"]) == rows
         tp = W.pit_tape(ch, keep=rows); sc = W.running_scale(ch)
         Wb = E.bin_weights_of("nn", wh[0], wh[1], np.concatenate([s["X_lap"], s["X_q"]], 1))
-        pi = predict(HEAD, FEATS[FS](s, history(ch, rows)))
+        hist = history(ch, rows)
+        pis = {tag: pi_of(tag, s, hist) for tag in heads}
         rec = dict(sticky=bool((ch[np.array(rows) + 1] == 0.0).any()), inc={m: {n: [] for n in names} for m in DMULT},
                    crps={n: [] for n in ("lap",) + names}, pa={n: [] for n in ("lap",) + names}, rep=[], latom=[])
         for j, i in enumerate(rows):
             D = tp["dists"][i]; y = ch[i + 1]; delta = W.atom_delta(sc[i])
             ua, ub = (None, None) if not np.isfinite(s["ua"][j]) else (float(s["ua"][j]), float(s["ub"][j]))
-            o = row_scores(D, Wb[j], float(pi[j]), y, delta, (ua, ub))
+            o = row_scores(D, Wb[j], {t: float(p[j]) for t, p in pis.items()}, y, delta, (ua, ub))
             for mult in DMULT:
                 for n in names:
                     rec["inc"][mult][n].append(o[mult][0][n])
             for n in ("lap",) + names:
                 rec["crps"][n].append(o["crps"][n])
             PL, PW = o[1.0][1], o[1.0][2]
-            for n, v in (("lap", PL), ("warp", PW), ("mixL", pi[j]), ("mixW", pi[j])):
-                rec["pa"][n].append(v)
+            rec["pa"]["lap"].append(PL); rec["pa"]["warp"].append(PW)
+            for n, h, _ in MIXES:
+                rec["pa"][n].append(float(o["pis"][h]))
             rec["rep"].append(y == 0.0); rec["latom"].append(PL >= W.ATOM_MIN)
-        R.append({k2: v for k2, v in rec.items()})
+        rec["sid"] = s["sid"]
+        R.append(rec)
         if k % 100 == 0:
             print(f"  {k}/{len(fresh)} ({time.time() - t0:.0f}s)", flush=True)
 
@@ -297,8 +363,17 @@ def main():
         for n in names:
             print(f"    {n:5s} {dm([r['inc'][1.0][n] for r in S])}", flush=True)
         print("  log score vs warp (R2a_ar):", flush=True)
-        for n in ("mixL", "mixW"):
+        for n in names[1:]:
             print(f"    {n:5s} {dm([np.array(r['inc'][1.0][n]) - np.array(r['inc'][1.0]['warp']) for r in S])}", flush=True)
+        for a_, b_ in (("mixW", "mixW0"), ("mixWfb", "mixW")):
+            print(f"  {a_} vs {b_}: log / on rows where laplace has the atom / CRPS / Brier", flush=True)
+            print(f"    log       {dm([np.array(r['inc'][1.0][a_]) - np.array(r['inc'][1.0][b_]) for r in S])}", flush=True)
+            print(f"    lap-atom  {dm([(np.array(r['inc'][1.0][a_]) - np.array(r['inc'][1.0][b_]))[np.array(r['latom'])] for r in S])}", flush=True)
+            print(f"    crps      {dm([np.array(r['crps'][b_]) - np.array(r['crps'][a_]) for r in S])}", flush=True)
+            print(f"    brier     {dm([(np.array(r['pa'][b_]) - np.array(r['rep'], float)) ** 2 - (np.array(r['pa'][a_]) - np.array(r['rep'], float)) ** 2 for r in S])}", flush=True)
+        print("  log score summed over all rows (nats; the DM counts treat a tiny constant loss as a loss):", flush=True)
+        for n in names:
+            print(f"    {n:6s} {sum(np.sum(r['inc'][1.0][n]) for r in S):+12.1f}", flush=True)
         print("  log score on rows where laplace has an atom at 0 (mass >= 1e-3; delta-insensitive):", flush=True)
         for n in names:
             print(f"    {n:5s} {dm([np.array(r['inc'][1.0][n])[np.array(r['latom'])] for r in S])}", flush=True)
@@ -319,6 +394,16 @@ def main():
         print("  Brier W/D/L vs laplace (per-row Brier increments):", flush=True)
         for n in names:
             print(f"    {n:5s} {dm([(np.array(r['pa']['lap']) - np.array(r['rep'], float)) ** 2 - (np.array(r['pa'][n]) - np.array(r['rep'], float)) ** 2 for r in S])}", flush=True)
+    out = os.environ.get("MIX_PER_SERIES", "")
+    if out:                                         # per-series means, for the canonical side-by-side
+        with open(out, "w", newline="") as fh:
+            wr = csv.writer(fh)
+            wr.writerow(["series", "sticky", "model", "dLL", "crps", "crps_lap", "brier", "brier_lap"])
+            for r in R:
+                rep = np.array(r["rep"], float); bl = float(np.mean((np.array(r["pa"]["lap"]) - rep) ** 2))
+                for n in names:
+                    wr.writerow([r["sid"], int(r["sticky"]), n, f"{np.mean(r['inc'][1.0][n]):.6f}", f"{np.mean(r['crps'][n]):.6g}",
+                                 f"{np.mean(r['crps']['lap']):.6g}", f"{np.mean((np.array(r['pa'][n]) - rep) ** 2):.6g}", f"{bl:.6g}"])
     print(f"\n[mix] done ({time.time() - t0:.0f}s)", flush=True)
 
 

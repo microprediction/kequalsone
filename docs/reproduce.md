@@ -102,7 +102,10 @@ CPU only. The logs of the reported runs are in `results/logs/` (`gift_official_*
   repeat-event on the tapes. In the canonical arms, `WARP_ATOM_SCORE=avg` scores atom rows by P\*(atom)/P(atom), `Warp-I`
   is laplace through the same machinery, and an `_ar` suffix selects the randomised heads. `scoring/rescore_all.sh` re-scores
   the Warp rows after the two arm fixes; `scoring/atoms_driver.sh` runs the atom pipeline; `scoring/mix_driver.sh` runs
-  `warp_atom_mix.py` (an explicit atom at the repeat). The draft correction for skaters#423 is
+  `warp_atom_mix.py` (an explicit atom at the repeat). `scoring/mix2_driver.sh` fits the π heads (saved as
+  `warp_heads/warp_<arm>_h1000_atom.pkl`), scores the mixtures on the tape, and runs them as canonical arms
+  (`Warp-I_atom`, `Warp-R2a_ar_atom`, `Warp-R2a_ar_atomfb`; `WARP_MIX_SIDECAR` writes π and the masses per row);
+  `benchmarks/compare_mix.py` puts tape and canonical side by side (`results/logs/compare_mix.log`). The draft correction for skaters#423 is
   `results/issue423_correction_draft.md` (not posted).
 * The fractional-view arms are `Timestral-28M-fd<d>(q21)` in the registry, and the package's `kequalsone.views` is the same
   construction.

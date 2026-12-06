@@ -1,0 +1,9 @@
+[12-06 13:46] [weekly] tape started
+[12-06 13:46] [monthly] tape started
+[12-06 13:47] [weekly] head saved; canonical started
+[12-06 13:47] [monthly] head saved; canonical started
+[12-06 14:37] [monthly] canonical [run_arm] done: scored 1163, skipped 0 (too short)
+[12-06 14:37] [monthly] summarized
+[12-06 14:53] [weekly] canonical [run_arm] done: scored 1122, skipped 0 (too short)
+[12-06 14:53] [weekly] summarized
+[12-06 15:16] all done

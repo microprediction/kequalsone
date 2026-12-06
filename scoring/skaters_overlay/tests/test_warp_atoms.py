@@ -52,3 +52,41 @@ def test_warpdist_scores_an_atom_by_its_probability_ratio():
     assert abs(d.logpdf(0.0) - (D.logpdf(0.0) + np.log(20 * np.dot(w, ov)))) < 1e-9
     pt = WarpDist(D, w)                                             # point convention: r at the PIT, bin 10
     assert abs(pt.logpdf(0.0) - (D.logpdf(0.0) + np.log(20 * 0.25))) < 1e-9
+
+
+def _mixdist(pi=0.4, spike=0.3, w=None):
+    import warp_arm as A
+    D = Dist([(spike, 0.0, 1e-9), (1 - spike, 0.5, 1.0)])
+    w = np.linspace(1, 2, 20) if w is None else w
+    return A.MixDist(A.WarpDist(D, w / w.sum(), 1e-6), pi, 1e-6), D
+
+
+def test_mixdist_puts_pi_at_zero_and_its_cdf_and_quantile_agree():
+    md, _ = _mixdist()
+    jump = md.cdf(0.0) - md.cdf(-1.0001e-6)                       # just below the window [-delta, delta]
+    assert abs(jump - 0.4) < 1e-8                                  # the atom carries exactly pi
+    assert md.cdf(-50) < 1e-6 and md.cdf(50) > 1 - 1e-6
+    for p in (0.05, 0.3, 0.9):
+        q = md.quantile(p)
+        if q != 0.0:
+            assert abs(md.cdf(q) - p) < 1e-4
+    c0 = md.cdf(-1.0001e-6)
+    assert md.quantile(c0 + 0.2) == 0.0                           # levels inside the jump map to the atom
+
+
+def test_mixdist_log_increment_is_the_proper_one():
+    import math
+    md, D = _mixdist()
+    lp0 = max(D.logpdf(0.0), -20.0)
+    assert abs((md.logpdf(0.0) - lp0) - math.log(0.4 / md.PL)) < 1e-9
+    y = 1.3; u = D.cdf(y)
+    r = md.w.B * md.w.w[md.w._bin(u)]
+    want = math.log((1 - 0.4) / (1 - md.PW)) + math.log(r)
+    assert abs((md.logpdf(y) - max(D.logpdf(y), -20.0)) - want) < 1e-9
+
+
+def test_mixdist_with_identity_weights_and_laplace_mass_is_laplace():
+    md, D = _mixdist(pi=0.3, spike=0.3, w=np.ones(20))
+    md2, _ = _mixdist(pi=md.PL, spike=0.3, w=np.ones(20))
+    for y in (0.0, -1.0, 0.7, 2.5):
+        assert abs(md2.logpdf(y) - max(D.logpdf(y), -20.0)) < 1e-6  # pi = laplace's own atom mass: no change

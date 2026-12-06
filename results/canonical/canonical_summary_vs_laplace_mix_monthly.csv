@@ -1,0 +1,6 @@
+study,model,n_series,win,draw,loss,med_dLL,q25_dLL,q75_dLL,med_crps_ratio
+monthly:econ,Warp-I,1163,0,1163,0,0.0000,0.0000,0.0000,1.0001
+monthly:econ,Warp-I_atom,1163,269,238,656,-0.0012,-0.0013,0.5964,0.9989
+monthly:econ,Warp-R2a_ar,1163,528,602,33,0.1053,0.0197,0.2945,0.9379
+monthly:econ,Warp-R2a_ar_atom,1163,599,548,16,0.2309,0.0553,0.8341,0.9353
+monthly:econ,Warp-R2a_ar_atomfb,1163,599,548,16,0.2309,0.0553,0.8341,0.9353

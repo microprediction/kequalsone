@@ -1,0 +1,46 @@
+[compare] weekly: 1122 canonical series, 1122 tape series
+
+== sticky (682 series)
+  model                  CRPS tape   canon   Brier tape   canon     lap    dLL tape    canon  W/D/L canon     |tape-canon| dLL: max, n > 1e-3
+  warp / Warp-R2a_ar        0.8779  0.8779       0.2873  0.2873  0.3133     +0.1199  +0.1226   316/ 327/  39   0.6956, 137   (CRPS on 514, Brier on 682 series)
+      largest gaps: RESBRQTPFW tape -0.2447 canon +0.4509; RESBRQBPFW tape -0.2480 canon +0.4264; REQRESNSW tape -0.4718 canon +0.0349
+  mixL / Warp-I_atom        0.9749  0.9762       0.0595  0.0595  0.3133     +0.7946  +0.7974   362/ 154/ 166   0.2487, 123   (CRPS on 514, Brier on 682 series)
+      largest gaps: H0RESPPLLAXAWXCH52NWW tape +8.7391 canon +8.9878; RESPPALGASMOD15XCH1NWW tape +3.3072 canon +3.5360; TABSLFBORRW tape +2.7812 canon +2.9347
+  mixW / Warp-R2a_ar_atom    0.8517  0.8520       0.0595  0.0595  0.3133     +0.9804  +0.9804   447/  70/ 165   0.8729, 131   (CRPS on 514, Brier on 682 series)
+      largest gaps: RESBRQTPFW tape +4.8948 canon +5.7677; RESBRQBPFW tape +4.8814 canon +5.7300; REQRESNSW tape +5.1743 canon +5.9045
+  mixWfb / Warp-R2a_ar_atomfb    0.8517  0.8520       0.0595  0.0595  0.3133     +0.9715  +0.9715   447/ 231/   4   0.8729, 131   (CRPS on 514, Brier on 682 series)
+      largest gaps: RESBRQTPFW tape +4.8948 canon +5.7677; RESBRQBPFW tape +4.8814 canon +5.7300; REQRESNSW tape +5.1743 canon +5.9045
+
+== continuous (440 series)
+  model                  CRPS tape   canon   Brier tape   canon     lap    dLL tape    canon  W/D/L canon     |tape-canon| dLL: max, n > 1e-3
+  warp / Warp-R2a_ar        0.9442  0.9439       0.0000  0.0000  0.0001     +0.0724  +0.0731   173/ 254/  13   0.0333, 49   (CRPS on 440, Brier on 440 series)
+      largest gaps: H0RESPPALDGXAWNWW tape +0.4126 canon +0.4459; TDASCBW027NBOG tape +0.0642 canon +0.0912; BBUSCBW027NBOG tape -0.0732 canon -0.0464
+  mixL / Warp-I_atom        0.9999  0.9998       0.0001  0.0001  0.0001     -0.0015  -0.0015     0/   1/ 439   0.0101, 9   (CRPS on 440, Brier on 440 series)
+      largest gaps: RESPPALGTRXCH1NWW tape -0.0863 canon -0.0762; H41RESPPALGTROXAWXCH52NWW tape -0.0172 canon -0.0126; H41RESPPALGTROXAWXCH1NWW tape -0.0657 canon -0.0622
+  mixW / Warp-R2a_ar_atom    0.9441  0.9437       0.0001  0.0001  0.0001     +0.0701  +0.0709   168/ 258/  14   0.0353, 49   (CRPS on 440, Brier on 440 series)
+      largest gaps: H0RESPPALDGXAWNWW tape +0.3487 canon +0.3840; TDASCBW027NBOG tape +0.0627 canon +0.0897; BBUSCBW027NBOG tape -0.0747 canon -0.0478
+  mixWfb / Warp-R2a_ar_atomfb    0.9441  0.9437       0.0001  0.0001  0.0001     +0.0701  +0.0709   168/ 258/  14   0.0353, 49   (CRPS on 440, Brier on 440 series)
+      largest gaps: H0RESPPALDGXAWNWW tape +0.3487 canon +0.3840; TDASCBW027NBOG tape +0.0627 canon +0.0897; BBUSCBW027NBOG tape -0.0747 canon -0.0478
+[compare] monthly: 1163 canonical series, 1163 tape series
+
+== sticky (502 series)
+  model                  CRPS tape   canon   Brier tape   canon     lap    dLL tape    canon  W/D/L canon     |tape-canon| dLL: max, n > 1e-3
+  warp / Warp-R2a_ar        0.9353  0.9349       0.1771  0.1771  0.1785     +0.1477  +0.1477   253/ 225/  24   0.0495, 17   (CRPS on 502, Brier on 502 series)
+      largest gaps: JTSOSR tape +1.5252 canon +1.4757; APUS35C72610 tape +0.2587 canon +0.2990; IRSTCB01PLM156N tape +0.9770 canon +1.0158
+  mixL / Warp-I_atom        0.9902  0.9907       0.1069  0.1069  0.1785     +0.7383  +0.7383   269/ 233/   0   0.0908, 15   (CRPS on 502, Brier on 502 series)
+      largest gaps: IRSTCB01PLM156N tape +3.7246 canon +3.8154; MSCRECM tape +7.8090 canon +7.8900; JTSOSR tape +7.4441 canon +7.4839
+  mixW / Warp-R2a_ar_atom    0.9331  0.9328       0.1069  0.1069  0.1785     +0.9365  +0.9365   346/ 156/   0   0.1015, 14   (CRPS on 502, Brier on 502 series)
+      largest gaps: JTSOSR tape +7.1898 canon +7.2913; IRSTCB01PLM156N tape +3.7493 canon +3.8287; MSCRECM tape +7.8119 canon +7.8900
+  mixWfb / Warp-R2a_ar_atomfb    0.9331  0.9328       0.1069  0.1069  0.1785     +0.9365  +0.9365   346/ 156/   0   0.1015, 14   (CRPS on 502, Brier on 502 series)
+      largest gaps: JTSOSR tape +7.1898 canon +7.2913; IRSTCB01PLM156N tape +3.7493 canon +3.8287; MSCRECM tape +7.8119 canon +7.8900
+
+== continuous (661 series)
+  model                  CRPS tape   canon   Brier tape   canon     lap    dLL tape    canon  W/D/L canon     |tape-canon| dLL: max, n > 1e-3
+  warp / Warp-R2a_ar        0.9403  0.9406       0.0000  0.0000  0.0000     +0.0865  +0.0865   275/ 377/   9   0.4303, 15   (CRPS on 661, Brier on 661 series)
+      largest gaps: XTNTVA01JPM664S tape +0.9647 canon +1.3950; XTNTVA01USM664S tape +0.1218 canon +0.4122; XTNTVA01CAM664S tape +0.1500 canon +0.3609
+  mixL / Warp-I_atom        0.9996  0.9996       0.0005  0.0005  0.0000     -0.0013  -0.0013     0/   5/ 656   0.0027, 8   (CRPS on 661, Brier on 661 series)
+      largest gaps: PCU333515333515 tape -0.1100 canon -0.1073; PCU54135413 tape -0.0624 canon -0.0607; PCU33363336 tape -0.0598 canon -0.0585
+  mixW / Warp-R2a_ar_atom    0.9381  0.9380       0.0005  0.0005  0.0000     +0.0752  +0.0757   253/ 392/  16   0.4306, 15   (CRPS on 661, Brier on 661 series)
+      largest gaps: XTNTVA01JPM664S tape +0.9634 canon +1.3940; XTNTVA01USM664S tape +0.1206 canon +0.4115; XTNTVA01CAM664S tape +0.1487 canon +0.3601
+  mixWfb / Warp-R2a_ar_atomfb    0.9381  0.9380       0.0005  0.0005  0.0000     +0.0752  +0.0757   253/ 392/  16   0.4306, 15   (CRPS on 661, Brier on 661 series)
+      largest gaps: XTNTVA01JPM664S tape +0.9634 canon +1.3940; XTNTVA01USM664S tape +0.1206 canon +0.4115; XTNTVA01CAM664S tape +0.1487 canon +0.3601
