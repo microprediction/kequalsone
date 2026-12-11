@@ -15,7 +15,7 @@ index 49a3277..61965e1 100644
 +benchmarks/vn_cache.log
 +benchmarks/vn_heads/
 diff --git a/benchmarks/arm_adapters.py b/benchmarks/arm_adapters.py
-index e64c976..c010009 100644
+index e64c976..9128b0c 100644
 --- a/benchmarks/arm_adapters.py
 +++ b/benchmarks/arm_adapters.py
 @@ -315,13 +315,25 @@ def tirex2_dists(ch, h=1, recon=None):
@@ -357,7 +357,7 @@ index e64c976..c010009 100644
 +               (lambda ch, sz=sz, p=path: timestral_dists(ch, h, sz, "q21", ckpt=p)), h)
 +           for sz, tag, path in TIMESTRAL_FT},
 +        # laplace re-weighted in its own probability coordinates by a learned head (warp_arm.py); needs WARP_DIR, WARP_HEADS
-+        **({f"Warp-{r}": (lambda ch, r=r: __import__("warp_arm").warp_dists(ch, h, r)) for r in ("R1", "R2a", "R2b", "PT", "PF")}
++        **({f"Warp-{r}": (lambda ch, r=r: __import__("warp_arm").warp_dists(ch, h, r)) for r in ("R1", "R2a", "R2b", "PT", "PF", "PT2", "PF2", "I", "R1_ar", "R2a_ar", "PT2_ar", "PF2_ar", "I_atom", "R2a_ar_atom", "R2a_ar_atomfb")}
 +           if os.environ.get("WARP_HEADS") else {}),       # PT / PF: partition tree / forest warp (#423), heads from warp_pt_train.py
 +        # Warp-R2b where the series is sticky (repeat share >= 0.5 over the last 64 values), fine-tuned Timestral+rep elsewhere
 +        **({f"Gate-{tag}(0.5)": gate_wrap(

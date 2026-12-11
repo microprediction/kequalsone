@@ -1,0 +1,7 @@
+study,method,n_steps,cov_central90,cal_median
+monthly:econ,Warp-I,74432,0.9136,0.5217
+monthly:econ,Warp-I_atom,74432,0.9071,0.5258
+monthly:econ,Warp-R2a_ar,74432,0.8942,0.5059
+monthly:econ,Warp-R2a_ar_atom,74432,0.8882,0.5110
+monthly:econ,Warp-R2a_ar_atomfb,74432,0.8882,0.5110
+monthly:econ,laplace,74432,0.9136,0.5217

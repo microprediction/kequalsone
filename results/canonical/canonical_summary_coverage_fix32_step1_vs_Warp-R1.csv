@@ -1,0 +1,5 @@
+study,method,n_steps,cov_central90,cal_median
+weekly:econ,Warp-PF,97408,0.9055,0.5558
+weekly:econ,Warp-PT,97408,0.8963,0.5681
+weekly:econ,Warp-R1,97408,0.9044,0.5825
+weekly:econ,laplace,97408,0.9051,0.5549

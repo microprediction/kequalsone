@@ -36,6 +36,7 @@ TAG = os.environ.get("W_TAG", "")                       # suffix on the tapes_*,
 HIST = int(os.environ.get("W_HIST", 0))                  # clip each series to its last HIST values, as run_arm.py does (0 = no clip)
 TEST = int(os.environ.get("FM_TEST", 64))
 NBINS = int(os.environ.get("W_BINS", 20))
+MAXSERIES = int(os.environ.get("W_MAXSERIES", 0))       # cap on series in the tapes (0 = all), in corpus order
 NLAG = 8
 FLOOR = -20.0
 _ND = statistics.NormalDist()
@@ -91,6 +92,8 @@ def build_tapes():
             r = json.loads(line); ch = r["ch"][-HIST:] if HIST else r["ch"]
             if len(ch) < TEST + 60 or not all(math.isfinite(v) for v in ch):
                 continue
+            if MAXSERIES and len(out["sid"]) >= MAXSERIES:
+                break
             tp = pit_tape(ch)
             out["sid"].append(r["sid"]); out["side"].append(learned_split.split_of(r["sid"]))
             out["lp"].append(tp["lp"]); out["u"].append(tp["u"]); out["X"].append(tp["X"]); out["n"].append(len(tp["u"]))
@@ -101,6 +104,87 @@ def build_tapes():
     np.savez_compressed(dest, sid=np.array(out["sid"]), side=np.array(out["side"]), n=np.array(out["n"]),
                         lp=np.concatenate(out["lp"]), u=np.concatenate(out["u"]), X=np.concatenate(out["X"]))
     print(f"saved {dest}: {len(out['sid'])} series, {sum(out['n'])} steps", flush=True)
+
+
+# ---------------------------------------------------------------- atoms (exact repeats / lattice points)
+# laplace puts very narrow components on lattice values (exact repeats), so its CDF is continuous but almost vertical
+# there and the PIT of a target on the lattice is a point inside an interval [F(y-), F(y+)] whose width is the atom's
+# mass. A density evaluated at that point is close to arbitrary (it depends on the component's width, and on which side
+# of a bin edge the PIT falls). The standard treatment: randomise the PIT uniformly over the atom's interval when
+# fitting, and score the atom's probability, i.e. the average of r over the interval (the warped density then
+# differs from laplace's by log(P*(atom) / P(atom)), a proper score for the mixed discrete/continuous measure).
+ATOM_REL = float(os.environ.get("W_ATOM_REL", 1e-6))      # half-width of the atom window, relative to the series scale
+ATOM_ABS = float(os.environ.get("W_ATOM_ABS", 1e-7))      # absolute floor on the half-width
+ATOM_MIN = float(os.environ.get("W_ATOM_MIN", 1e-3))      # an interval narrower than this is not an atom
+
+
+def atom_delta(scale):
+    return max(ATOM_REL * scale, ATOM_ABS)
+
+
+def atom_interval(D, y, delta):
+    """(a, b): laplace's CDF just below and above y. b - a >= ATOM_MIN marks y as an atom of D."""
+    a = min(max(D.cdf(y - delta), 0.0), 1.0); b = min(max(D.cdf(y + delta), 0.0), 1.0)
+    return (a, b) if b - a >= ATOM_MIN else (None, None)
+
+
+def running_scale(ch):
+    """Causal scale per row i (data ch[:i+1]): mean |change| so far (0 for an all-zero history)."""
+    c = np.abs(np.asarray(ch, dtype=float))
+    return np.cumsum(c) / np.arange(1, len(c) + 1)
+
+
+def atom_tape(ch):
+    """Per tape row i (forecast of ch[i+1]): the atom interval of the realised target (ua, ub; NaN if none) and the
+    repeat event's interval (ra, rb) = [F(-delta), F(+delta)] around a zero change (NaN if no atom at 0)."""
+    from skaters import laplace
+    f = laplace(1); st = None
+    d, st = f(ch[0], st)
+    sc = running_scale(ch)
+    UA, UB, RA, RB = [], [], [], []
+    for t in range(1, len(ch)):
+        D = d[0]; delta = atom_delta(sc[t - 1]); y = ch[t]
+        a, b = atom_interval(D, y, delta); UA.append(np.nan if a is None else a); UB.append(np.nan if b is None else b)
+        a, b = atom_interval(D, 0.0, delta); RA.append(np.nan if a is None else a); RB.append(np.nan if b is None else b)
+        d, st = f(y, st)
+    return dict(ua=np.array(UA), ub=np.array(UB), ra=np.array(RA), rb=np.array(RB))
+
+
+def build_atoms():
+    """atoms_<arm><tag>.npz, row-aligned with the tapes (same series, same order)."""
+    tapes = load_tapes(os.path.join(RUNS, f"tapes_{ARM}{TAG}.npz"))
+    chs = {}
+    with open(os.path.join(SKATERS, "benchmarks", "preds", f"_corpus_{ARM}.jsonl")) as fh:
+        for line in fh:
+            r = json.loads(line); chs[r["sid"]] = r["ch"][-HIST:] if HIST else r["ch"]
+    out = {k: [] for k in ("ua", "ub", "ra", "rb")}; t0 = time.time()
+    for k, tp in enumerate(tapes):
+        at = atom_tape(chs[tp["sid"]])
+        assert len(at["ua"]) == len(tp["u"]), tp["sid"]
+        for key in out: out[key].append(at[key])
+        if (k + 1) % 100 == 0: print(f"  {k+1}/{len(tapes)} series, {time.time()-t0:.0f}s", flush=True)
+    dest = os.path.join(RUNS, f"atoms_{ARM}{TAG}.npz")
+    np.savez_compressed(dest, **{k: np.concatenate(v) for k, v in out.items()})
+    n_at = int(np.isfinite(np.concatenate(out["ua"])).sum())
+    print(f"saved {dest}: {n_at} atom rows of {sum(len(v) for v in out['ua'])}", flush=True)
+
+
+def attach_atoms(series, path):
+    """Add ua, ub, ra, rb to each tape series (as loaded by load_tapes, before with_t5)."""
+    z = np.load(path); ua, ub, ra, rb = z["ua"], z["ub"], z["ra"], z["rb"]; pos = 0
+    for s in series:
+        n = len(s["u"]); s.update(ua=ua[pos:pos + n], ub=ub[pos:pos + n], ra=ra[pos:pos + n], rb=rb[pos:pos + n]); pos += n
+    assert pos == len(ua), "atoms file does not match the tapes"
+    return series
+
+
+def overlap_weights(ua, ub, nbins):
+    """(n, nbins): fraction of [ua, ub] in each bin (rows with no atom: NaN in ua -> all zeros)."""
+    e = np.arange(nbins + 1) / nbins
+    lo = np.maximum(ua[:, None], e[None, :-1]); hi = np.minimum(ub[:, None], e[None, 1:])
+    ov = np.clip(hi - lo, 0.0, None)
+    ov = np.where(np.isfinite(ov), ov, 0.0)
+    return ov / np.maximum(ov.sum(1, keepdims=True), 1e-300)
 
 
 def load_tapes(path):
@@ -137,7 +221,30 @@ def make_head(n_feat, hidden=32, nbins=NBINS):
             lr_ = math.log(nbins) + torch.log_softmax(self.logits(x, u.shape[0]), dim=-1).gather(1, b[:, None])[:, 0]
             if alpha >= 1.0: return lr_
             return torch.logaddexp(lr_ + math.log(max(alpha, 1e-12)), torch.full_like(lr_, math.log(max(1 - alpha, 1e-12)))) if alpha > 0 else torch.zeros_like(lr_)
+        def log_r_atom(self, x, u, ov, is_atom, alpha=1.0):
+            """As log_r, but on atom rows the average of r over the atom's interval (ov: per-bin overlap fractions,
+            rows summing to 1): log(P*(atom) / P(atom)). Non-atom rows: r at u."""
+            ls = torch.log_softmax(self.logits(x, u.shape[0]), dim=-1)
+            b = torch.clamp((u * nbins).long(), 0, nbins - 1)
+            pt = ls.gather(1, b[:, None])[:, 0]
+            at = torch.logsumexp(ls + torch.log(ov.clamp_min(1e-300)), dim=-1)
+            lr_ = math.log(nbins) + torch.where(is_atom, at, pt)
+            if alpha >= 1.0: return lr_
+            return torch.logaddexp(lr_ + math.log(max(alpha, 1e-12)), torch.full_like(lr_, math.log(max(1 - alpha, 1e-12)))) if alpha > 0 else torch.zeros_like(lr_)
     return Head()
+
+
+ATOM_MODE = os.environ.get("W_ATOM", "")          # "rand": fit on PITs randomised over atom intervals, score atoms by P*/P
+HEADTAG = os.environ.get("W_HEADTAG", "")         # appended to saved head names (keeps the point-PIT heads intact)
+
+
+def atom_arrays(ss, nbins=None):
+    """Concatenated (u, ua, ub, is_atom, ov) for a list of series that carry ua/ub; ov is None unless nbins is given."""
+    u = np.concatenate([s["u"] for s in ss]).astype(np.float64)
+    ua = np.concatenate([s["ua"] for s in ss]); ub = np.concatenate([s["ub"] for s in ss])
+    is_atom = np.isfinite(ua)
+    ov = overlap_weights(np.where(is_atom, ua, 0.0), np.where(is_atom, ub, 0.0), nbins) if nbins else None
+    return u, ua, ub, is_atom, ov
 
 
 def standardise(Xs):
@@ -156,18 +263,32 @@ def fit(train, dev, rung, steps=4000, batch=4096, lr=2e-3, seed=0, wd=1e-4, log=
     xt, ut, xd, ud = norm(Xt), torch.from_numpy(Ut), norm(Xd), torch.from_numpy(Ud)
     head = make_head(Xt.shape[1] if use_x else 0, hidden=hidden)
     opt = torch.optim.AdamW(head.parameters(), lr=lr, weight_decay=wd)
+    rand = ATOM_MODE == "rand"
+    if rand:                                    # train targets: u redrawn uniformly over the atom interval each batch
+        _, ua_t, ub_t, at_t, _ = atom_arrays(train)
+        ua_t, wd_t = np.where(at_t, ua_t, 0.0), np.where(at_t, ub_t - ua_t, 0.0)
+        _, _, _, at_d, ov_d = atom_arrays(dev, NBINS)
+        at_d, ov_d = torch.from_numpy(at_d), torch.from_numpy(ov_d.astype(np.float32))
+        dev_gain = lambda a=1.0: head.log_r_atom(xd, ud, ov_d, at_d, alpha=a)  # dev: the proper (atom-averaged) score
+    else:
+        dev_gain = lambda a=1.0: head.log_r(xd, ud, alpha=a)
     with torch.no_grad():
-        best = float(head.log_r(xd, ud).mean())                                  # step 0: the identity, laplace itself
+        best = float(dev_gain().mean())                                          # step 0: the identity, laplace itself
     best_state, bad = {k: v.clone() for k, v in head.state_dict().items()}, 0
     for step in range(1, steps + 1):
-        i = torch.from_numpy(rng.integers(0, len(ut), batch))
+        ii = rng.integers(0, len(ut), batch); i = torch.from_numpy(ii)
         lg = head.logits(xt[i], batch)
         pen = l2 * (lg ** 2).mean()                                              # keeps densities from going extreme
-        loss = -head.log_r(xt[i], ut[i]).mean() + pen
+        if rand:
+            ub_ = np.where(at_t[ii], ua_t[ii] + wd_t[ii] * rng.random(batch), Ut[ii])
+            u_b = torch.from_numpy(np.clip(ub_, 0.0, 1.0 - 1e-9).astype(np.float32))
+        else:
+            u_b = ut[i]
+        loss = -head.log_r(xt[i], u_b).mean() + pen
         opt.zero_grad(); loss.backward(); opt.step()
         if step % 25 == 0:
             with torch.no_grad():
-                g = float(head.log_r(xd, ud).mean())
+                g = float(dev_gain().mean())
             if log: log(f"    rung {rung} step {step}: train gain {-float(loss):+.5f}  dev gain {g:+.5f}")
             if g > best + 1e-6: best, best_state, bad = g, {k: v.clone() for k, v in head.state_dict().items()}, 0
             else:
@@ -177,7 +298,7 @@ def fit(train, dev, rung, steps=4000, batch=4096, lr=2e-3, seed=0, wd=1e-4, log=
     alpha, ba = 0.0, 0.0                                                         # shrinkage chosen on the dev slice
     with torch.no_grad():
         for a_ in (0.25, 0.5, 0.75, 1.0):
-            g = float(head.log_r(xd, ud, alpha=a_).mean())
+            g = float(dev_gain(a_).mean())
             if g > ba + 1e-6: alpha, ba = a_, g
     head.alpha = alpha
     return head, (mu, sd), ba
@@ -191,7 +312,13 @@ def per_series_gain(head, norm, series, window=TEST, use_x=True):
         x = torch.from_numpy(np.clip((s["X"][-window:] - mu) / sd, -6, 6).astype(np.float32))
         u = torch.from_numpy(s["u"][-window:])
         with torch.no_grad():
-            lr_ = head.log_r(x, u, alpha=getattr(head, 'alpha', 1.0)).numpy()
+            if "ua" in s:                                                        # proper score at atoms: log P*/P
+                _, _, _, at, ov = atom_arrays([dict(u=s["u"][-window:], ua=s["ua"][-window:], ub=s["ub"][-window:])],
+                                              head.bias.shape[0])
+                lr_ = head.log_r_atom(x, u, torch.from_numpy(ov.astype(np.float32)), torch.from_numpy(at),
+                                      alpha=getattr(head, 'alpha', 1.0)).numpy()
+            else:
+                lr_ = head.log_r(x, u, alpha=getattr(head, 'alpha', 1.0)).numpy()
         rows.append((s["sid"], s["lp"][-window:], lr_))
     return rows
 
@@ -301,13 +428,16 @@ def with_t5(series, t5_path):
         a, b = bounds[pos[s["sid"]]], bounds[pos[s["sid"]] + 1]; rows = rows_all[a:b]
         zq = np.vectorize(_z)(Uq_all[a:b]).astype(np.float32)
         out.append(dict(sid=s["sid"], side=s["side"], lp=s["lp"][rows], u=s["u"][rows],
-                        X_lap=s["X"][rows], X_q=zq, X_h=H_all[a:b].astype(np.float32)))
+                        X_lap=s["X"][rows], X_q=zq, X_h=H_all[a:b].astype(np.float32),
+                        **{k: s[k][rows] for k in ("ua", "ub", "ra", "rb") if k in s}))
     return out
 
 
 def ladder():
     import predictions as P
     series = load_tapes(os.path.join(RUNS, f"tapes_{ARM}{TAG}.npz"))
+    if ATOM_MODE == "rand":
+        series = attach_atoms(series, os.path.join(RUNS, f"atoms_{ARM}{TAG}.npz"))
     t5 = os.path.join(RUNS, f"t5_{ARM}{TAG}.npz"); have_t5 = os.path.exists(t5)
     if have_t5:
         series = with_t5(series, t5)
@@ -332,7 +462,7 @@ def ladder():
         os.makedirs(HEADS, exist_ok=True)
         torch.save(dict(state=head.state_dict(), mu=norm[0], sd=norm[1], alpha=head.alpha, blocks=blocks, hidden=hidden,
                         n_feat=tr[0]["X"].shape[1] if rung >= 1 else 0, nbins=NBINS, dev=best_dev),
-                   os.path.join(HEADS, f"warp_{ARM}{TAG}_{name.split()[0]}.pt"))             # read by the canonical arm (warp_arm.py)
+                   os.path.join(HEADS, f"warp_{ARM}{TAG}_{name.split()[0]}{HEADTAG}.pt"))    # read by the canonical arm (warp_arm.py)
         rows = per_series_gain(head, norm, va)
         gains = np.array([float(np.mean(r[2])) for r in rows]); w = d = l = 0
         for sid, lp, lr_ in rows:
@@ -347,4 +477,4 @@ def ladder():
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    {"tapes": build_tapes, "t5": build_t5, "ladder": ladder}.get(cmd, lambda: sys.exit(__doc__))()
+    {"tapes": build_tapes, "t5": build_t5, "atoms": build_atoms, "ladder": ladder}.get(cmd, lambda: sys.exit(__doc__))()

@@ -37,6 +37,33 @@ def test_warped_density_is_a_density_and_cdf_inverts_quantile():
     assert abs(d.logpdf(y) - (BASE.logpdf(y) + math.log(10 * w[k]))) < 1e-9
 
 
+def test_bin_uses_the_float32_pit_the_heads_were_fit_on():
+    # a symmetric laplace atom gives u = 0.49999999999999994 (float64); the tapes stored float32 (0.5), so the
+    # heads learned the atom in bin B/2. Scoring must look it up there too, not in the near-empty bin below.
+    w = np.full(20, 0.01); w[10] = 1 - 0.19
+    d = WarpDist(BASE, w)
+    assert d._bin(0.49999999999999994) == 10
+    assert d._bin(0.5) == 10 and d._bin(0.0) == 0 and d._bin(1.0) == 19
+
+
+def test_feature_cache_does_not_collide_on_sticky_series():
+    # two different series with the same length, first value, last value and sum: the old cache key
+    # (len, ch[0], ch[-1], sum) returned the first series' laplace predictives for the second
+    import warp_arm
+    a = [0.0] * 30 + [1.0, -1.0] + [0.0] * 120
+    b = [0.0] * 60 + [2.0, -2.0] + [0.0] * 90
+    assert len(a) == len(b) and sum(a) == sum(b) and a[0] == b[0] and a[-1] == b[-1]
+    warp_arm._last.clear()
+    da, _ = warp_arm._features(a, "R1")
+    ya = [d.logpdf(0.0) for d in da]
+    db, _ = warp_arm._features(b, "R1")
+    yb = [d.logpdf(0.0) for d in db]
+    warp_arm._last.clear()
+    db2, _ = warp_arm._features(b, "R1")
+    assert [d.logpdf(0.0) for d in db2] == yb                 # b scored after a == b scored fresh
+    assert ya != yb
+
+
 def test_pool_dist_is_the_exact_mixture():
     from arm_adapters import PoolDist
     A, B = Dist([(1.0, 0.0, 1.0)]), Dist([(0.7, 0.0, 0.3), (0.3, 1.5, 2.0)])

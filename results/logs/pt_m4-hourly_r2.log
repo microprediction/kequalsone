@@ -1,0 +1,66 @@
+[pt2] rows with Timestral features: train 170 series / 34355 rows, dev 39 / 8060, held-out 205 series
+  [lap] tree min_leaf   500 max_leaves  256:  192 leaves, dev +0.13176 (lambda 1.0) (0s)
+  [lap] tree min_leaf   500 max_leaves 1024:  192 leaves, dev +0.13176 (lambda 1.0) (0s)
+  [lap] tree min_leaf  1000 max_leaves  256:   85 leaves, dev +0.13141 (lambda 1.0) (0s)
+  [lap] tree min_leaf  1000 max_leaves 1024:   85 leaves, dev +0.13141 (lambda 1.0) (0s)
+  [lap] tree min_leaf  4000 max_leaves  256:   18 leaves, dev +0.06448 (lambda 1.0) (0s)
+  [lap] tree min_leaf  4000 max_leaves 1024:   18 leaves, dev +0.06448 (lambda 1.0) (0s)
+  [lap] best tree (500, 256) dev +0.13176; forest dev +0.14622 (lambda 1.0)
+  [lapq] tree min_leaf   500 max_leaves  256:  170 leaves, dev +0.16736 (lambda 1.0) (1s)
+  [lapq] tree min_leaf   500 max_leaves 1024:  170 leaves, dev +0.16736 (lambda 1.0) (1s)
+  [lapq] tree min_leaf  1000 max_leaves  256:   80 leaves, dev +0.14725 (lambda 1.0) (0s)
+  [lapq] tree min_leaf  1000 max_leaves 1024:   80 leaves, dev +0.14725 (lambda 1.0) (0s)
+  [lapq] tree min_leaf  4000 max_leaves  256:   18 leaves, dev +0.09524 (lambda 1.0) (0s)
+  [lapq] tree min_leaf  4000 max_leaves 1024:   18 leaves, dev +0.09524 (lambda 1.0) (0s)
+  [lapq] best tree (500, 256) dev +0.16736; forest dev +0.17957 (lambda 1.0)
+[pt2] held-out 205: sticky 115, continuous 90; design 200, fresh 5
+
+== continuous, FRESH: n = 0   (vs laplace)
+/Users/petercotton/github/skaters/.venv-timestral/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:3862: RuntimeWarning: Mean of empty slice
+  return _methods._mean(a, axis=axis, dtype=dtype,
+/Users/petercotton/github/skaters/.venv-timestral/lib/python3.12/site-packages/numpy/_core/_methods.py:142: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+  R1 bins/lap        W/D/L    0/   0/   0  median +nan  mean +nan
+  R2a bins/lapq      W/D/L    0/   0/   0  median +nan  mean +nan
+  PT tree/lap        W/D/L    0/   0/   0  median +nan  mean +nan
+  PF forest/lap      W/D/L    0/   0/   0  median +nan  mean +nan
+  PT tree/lapq       W/D/L    0/   0/   0  median +nan  mean +nan
+  PF forest/lapq     W/D/L    0/   0/   0  median +nan  mean +nan
+
+== continuous, design: n = 90   (vs laplace)
+  R1 bins/lap        W/D/L   28/  55/   7  median +0.0635  mean +0.1715
+  R2a bins/lapq      W/D/L   46/  42/   2  median +0.1820  mean +0.3404
+  PT tree/lap        W/D/L   26/  56/   8  median +0.0183  mean +0.1489
+  PF forest/lap      W/D/L   32/  54/   4  median +0.0371  mean +0.1609
+  PT tree/lapq       W/D/L   35/  55/   0  median +0.0996  mean +0.1646
+  PF forest/lapq     W/D/L   45/  45/   0  median +0.1095  mean +0.1894
+
+== sticky, FRESH: n = 5   (vs laplace)
+  R1 bins/lap        W/D/L    0/   4/   1  median -0.0628  mean -0.0447
+  R2a bins/lapq      W/D/L    2/   3/   0  median +0.0906  mean +0.0917
+  PT tree/lap        W/D/L    0/   5/   0  median -0.0249  mean -0.0124
+  PF forest/lap      W/D/L    0/   5/   0  median -0.0148  mean +0.0106
+  PT tree/lapq       W/D/L    1/   4/   0  median +0.0871  mean +0.0541
+  PF forest/lapq     W/D/L    3/   2/   0  median +0.0771  mean +0.0768
+
+== sticky, design: n = 110   (vs laplace)
+  R1 bins/lap        W/D/L   44/  59/   7  median +0.0321  mean +0.2267
+  R2a bins/lapq      W/D/L   63/  46/   1  median +0.2181  mean +0.4394
+  PT tree/lap        W/D/L   45/  58/   7  median +0.0338  mean +0.2148
+  PF forest/lap      W/D/L   48/  60/   2  median +0.0404  mean +0.2180
+  PT tree/lapq       W/D/L   54/  55/   1  median +0.1087  mean +0.2007
+  PF forest/lapq     W/D/L   69/  40/   1  median +0.1420  mean +0.2240
+
+== continuous, FRESH: n = 0   (paired against R2a bins/lapq)
+  R1 bins/lap        W/D/L    0/   0/   0  median +nan  mean +nan
+  PT tree/lap        W/D/L    0/   0/   0  median +nan  mean +nan
+  PF forest/lap      W/D/L    0/   0/   0  median +nan  mean +nan
+  PT tree/lapq       W/D/L    0/   0/   0  median +nan  mean +nan
+  PF forest/lapq     W/D/L    0/   0/   0  median +nan  mean +nan
+
+== continuous, FRESH: n = 0   (paired against PF forest/lap)
+  R1 bins/lap        W/D/L    0/   0/   0  median +nan  mean +nan
+  R2a bins/lapq      W/D/L    0/   0/   0  median +nan  mean +nan
+  PT tree/lap        W/D/L    0/   0/   0  median +nan  mean +nan
+  PT tree/lapq       W/D/L    0/   0/   0  median +nan  mean +nan
+  PF forest/lapq     W/D/L    0/   0/   0  median +nan  mean +nan

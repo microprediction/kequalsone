@@ -1,0 +1,62 @@
+[pt2] rows with Timestral features: train 1194 series / 267494 rows, dev 298 / 66144, held-out 1522 series
+  [lap] tree min_leaf   500 max_leaves  256:  324 leaves, dev +0.68853 (lambda 1.0) (2s)
+  [lap] tree min_leaf   500 max_leaves 1024: 1290 leaves, dev +0.70642 (lambda 1.0) (2s)
+  [lap] tree min_leaf  1000 max_leaves  256:  327 leaves, dev +0.67795 (lambda 1.0) (2s)
+  [lap] tree min_leaf  1000 max_leaves 1024: 1303 leaves, dev +0.68830 (lambda 1.0) (3s)
+  [lap] tree min_leaf  4000 max_leaves  256:  161 leaves, dev +0.34584 (lambda 1.0) (1s)
+  [lap] tree min_leaf  4000 max_leaves 1024:  161 leaves, dev +0.34584 (lambda 1.0) (1s)
+  [lap] best tree (500, 1024) dev +0.70642; forest dev +0.73672 (lambda 1.0)
+  [lapq] tree min_leaf   500 max_leaves  256:  321 leaves, dev +0.71266 (lambda 1.0) (5s)
+  [lapq] tree min_leaf   500 max_leaves 1024: 1277 leaves, dev +0.73636 (lambda 1.0) (6s)
+  [lapq] tree min_leaf  1000 max_leaves  256:  326 leaves, dev +0.69526 (lambda 1.0) (5s)
+  [lapq] tree min_leaf  1000 max_leaves 1024: 1281 leaves, dev +0.70703 (lambda 1.0) (6s)
+  [lapq] tree min_leaf  4000 max_leaves  256:  199 leaves, dev +0.37400 (lambda 1.0) (4s)
+  [lapq] tree min_leaf  4000 max_leaves 1024:  199 leaves, dev +0.37400 (lambda 1.0) (4s)
+  [lapq] best tree (500, 1024) dev +0.73636; forest dev +0.75698 (lambda 1.0)
+[pt2] held-out 1522: sticky 844, continuous 678; design 400, fresh 1122
+
+== continuous, FRESH: n = 440   (vs laplace)
+  R1 bins/lap        W/D/L   85/ 296/  59  median -0.0012  mean +0.0138
+  R2a bins/lapq      W/D/L  169/ 260/  11  median +0.0686  mean +0.1628
+  PT tree/lap        W/D/L   52/ 327/  61  median -0.0074  mean +0.0147
+  PF forest/lap      W/D/L   88/ 298/  54  median +0.0057  mean +0.0373
+  PT tree/lapq       W/D/L  147/ 282/  11  median +0.0445  mean +0.1254
+  PF forest/lapq     W/D/L  190/ 239/  11  median +0.0552  mean +0.1361
+
+== continuous, design: n = 238   (vs laplace)
+  R1 bins/lap        W/D/L   36/ 185/  17  median +0.0045  mean +0.0173
+  R2a bins/lapq      W/D/L   91/ 141/   6  median +0.0753  mean +0.1366
+  PT tree/lap        W/D/L   16/ 195/  27  median -0.0067  mean +0.0124
+  PF forest/lap      W/D/L   31/ 187/  20  median +0.0063  mean +0.0292
+  PT tree/lapq       W/D/L   80/ 150/   8  median +0.0452  mean +0.0998
+  PF forest/lapq     W/D/L   98/ 136/   4  median +0.0488  mean +0.1145
+
+== sticky, FRESH: n = 682   (vs laplace)
+  R1 bins/lap        W/D/L  433/ 203/  46  median +0.6973  mean +1.1976
+  R2a bins/lapq      W/D/L  474/ 150/  58  median +0.6856  mean +1.1094
+  PT tree/lap        W/D/L  455/ 202/  25  median +0.7639  mean +1.8849
+  PF forest/lap      W/D/L  500/ 166/  16  median +0.7402  mean +1.8840
+  PT tree/lapq       W/D/L  487/ 143/  52  median +0.6077  mean +1.8087
+  PF forest/lapq     W/D/L  532/ 110/  40  median +0.6435  mean +1.8252
+
+== sticky, design: n = 162   (vs laplace)
+  R1 bins/lap        W/D/L   45/  95/  22  median +0.0146  mean +0.2329
+  R2a bins/lapq      W/D/L   71/  77/  14  median +0.1154  mean +0.2684
+  PT tree/lap        W/D/L   46/  86/  30  median +0.0282  mean +0.3922
+  PF forest/lap      W/D/L   68/  73/  21  median +0.0539  mean +0.4211
+  PT tree/lapq       W/D/L   53/  80/  29  median +0.0610  mean +0.3321
+  PF forest/lapq     W/D/L   74/  69/  19  median +0.0915  mean +0.3888
+
+== continuous, FRESH: n = 440   (paired against R2a bins/lapq)
+  R1 bins/lap        W/D/L    2/ 267/ 171  median -0.0662  mean -0.1490
+  PT tree/lap        W/D/L    5/ 264/ 171  median -0.0730  mean -0.1481
+  PF forest/lap      W/D/L   11/ 265/ 164  median -0.0545  mean -0.1255
+  PT tree/lapq       W/D/L   20/ 351/  69  median -0.0235  mean -0.0373
+  PF forest/lapq     W/D/L   22/ 339/  79  median -0.0113  mean -0.0267
+
+== continuous, FRESH: n = 440   (paired against PF forest/lap)
+  R1 bins/lap        W/D/L   35/ 356/  49  median -0.0068  mean -0.0235
+  R2a bins/lapq      W/D/L  164/ 265/  11  median +0.0545  mean +0.1255
+  PT tree/lap        W/D/L   10/ 362/  68  median -0.0188  mean -0.0226
+  PT tree/lapq       W/D/L  128/ 301/  11  median +0.0376  mean +0.0881
+  PF forest/lapq     W/D/L  187/ 246/   7  median +0.0466  mean +0.0988

@@ -1,0 +1,168 @@
+[mix] monthly: train 994, dev 243, held-out 1763 (2s)
+  [old] pi head H         gate 2 l2 1e-04: dev log-loss 0.15688
+  [old] pi head H         gate 2 l2 1e-03: dev log-loss 0.15682
+  [old] pi head H         gate 2 l2 1e-02: dev log-loss 0.15702
+  [old] pi head HL        gate 2 l2 1e-04: dev log-loss 0.15695
+  [old] pi head HL        gate 2 l2 1e-03: dev log-loss 0.15688
+  [old] pi head HL        gate 2 l2 1e-02: dev log-loss 0.15702
+  [old] pi head HLQ       gate 2 l2 1e-04: dev log-loss 0.15626
+  [old] pi head HLQ       gate 2 l2 1e-03: dev log-loss 0.15619
+  [old] pi head HLQ       gate 2 l2 1e-02: dev log-loss 0.15641
+  [old] chosen: HLQ, gate 2, l2 1e-03, dev log-loss 0.15619
+  [new] pi head H         gate 2 l2 1e-04: dev log-loss 0.15688
+  [new] pi head H         gate 2 l2 1e-03: dev log-loss 0.15682
+  [new] pi head H         gate 2 l2 1e-02: dev log-loss 0.15702
+  [new] pi head HL        gate 2 l2 1e-04: dev log-loss 0.15695
+  [new] pi head HL        gate 2 l2 1e-03: dev log-loss 0.15688
+  [new] pi head HL        gate 2 l2 1e-02: dev log-loss 0.15702
+  [new] pi head HL        gate 3 l2 1e-04: dev log-loss 0.15679
+  [new] pi head HL        gate 3 l2 1e-03: dev log-loss 0.15674
+  [new] pi head HL        gate 3 l2 1e-02: dev log-loss 0.15695
+  [new] pi head HLQ       gate 2 l2 1e-04: dev log-loss 0.15626
+  [new] pi head HLQ       gate 2 l2 1e-03: dev log-loss 0.15619
+  [new] pi head HLQ       gate 2 l2 1e-02: dev log-loss 0.15641
+  [new] pi head HLQ       gate 3 l2 1e-04: dev log-loss 0.15609
+  [new] pi head HLQ       gate 3 l2 1e-03: dev log-loss 0.15604
+  [new] pi head HLQ       gate 3 l2 1e-02: dev log-loss 0.15626
+  [new] pi head HLQ+logit gate 2 l2 1e-04: dev log-loss 0.15622
+  [new] pi head HLQ+logit gate 2 l2 1e-03: dev log-loss 0.15615
+  [new] pi head HLQ+logit gate 2 l2 1e-02: dev log-loss 0.15637
+  [new] pi head HLQ+logit gate 3 l2 1e-04: dev log-loss 0.15607
+  [new] pi head HLQ+logit gate 3 l2 1e-03: dev log-loss 0.15601
+  [new] pi head HLQ+logit gate 3 l2 1e-02: dev log-loss 0.15623
+  [new] chosen: HLQ+logit, gate 3, l2 1e-03, dev log-loss 0.15601
+  fresh held-out: 1163
+  0/1163 (7s)
+  100/1163 (409s)
+  200/1163 (800s)
+  300/1163 (1207s)
+  400/1163 (1595s)
+  500/1163 (1971s)
+  600/1163 (2362s)
+  700/1163 (2762s)
+  800/1163 (3153s)
+  900/1163 (3535s)
+  1000/1163 (3910s)
+  1100/1163 (4257s)
+
+== sticky, FRESH: 502 series
+  log score, increment over laplace (delta x 1):
+    warp   252/ 226/  24  median +0.1477
+    mixL   269/ 233/   0  median +0.7383
+    mixW   346/ 156/   0  median +0.9365
+    mixW0  346/ 156/   0  median +0.9356
+    mixWfb  346/ 156/   0  median +0.9365
+  log score vs warp (R2a_ar):
+    mixL   229/ 246/  27  median +0.6011
+    mixW   267/ 235/   0  median +0.7160
+    mixW0  266/ 236/   0  median +0.7162
+    mixWfb  267/ 235/   0  median +0.7160
+  mixW vs mixW0: log / on rows where laplace has the atom / CRPS / Brier
+    log         53/ 425/  24  median +0.0000
+    lap-atom    11/  85/   9  median +0.0041
+    crps        23/ 451/  28  median -0.0000
+    brier       45/ 431/  26  median +0.0000
+  mixWfb vs mixW: log / on rows where laplace has the atom / CRPS / Brier
+    log          0/ 502/   0  median +0.0000
+    lap-atom     0/ 105/   0  median +0.0000
+    crps         0/ 502/   0  median +0.0000
+    brier        0/ 502/   0  median +0.0000
+  log score summed over all rows (nats; the DM counts treat a tiny constant loss as a loss):
+    warp        +7264.9
+    mixL       +38558.0
+    mixW       +41797.3
+    mixW0      +41810.2
+    mixWfb     +41797.3
+  log score on rows where laplace has an atom at 0 (mass >= 1e-3; delta-insensitive):
+    warp    28/  72/   5  median +0.1157
+    mixL    53/  45/   7  median +1.4358
+    mixW    47/  52/   6  median +1.2713
+    mixW0   47/  52/   6  median +1.3069
+    mixWfb   47/  52/   6  median +1.2713
+  log score, delta sensitivity (median of series means, vs laplace):
+    warp  x0.1: +0.1477  x1: +0.1477  x10: +0.1476
+    mixL  x0.1: +1.0020  x1: +0.7383  x10: +0.5228
+    mixW  x0.1: +1.1482  x1: +0.9365  x10: +0.6746
+    mixW0 x0.1: +1.1467  x1: +0.9356  x10: +0.6777
+    mixWfb x0.1: +1.1482  x1: +0.9365  x10: +0.6746
+  CRPS ratio to laplace (median over series of mean CRPS ratio), and W/D/L on CRPS:
+    warp  ratio 0.9353  W/D/L  212/ 269/  21  median +0.0004
+    mixL  ratio 0.9902  W/D/L  156/ 334/  12  median +0.0001
+    mixW  ratio 0.9331  W/D/L  219/ 276/   7  median +0.0004
+    mixW0 ratio 0.9341  W/D/L  215/ 280/   7  median +0.0004
+    mixWfb ratio 0.9331  W/D/L  219/ 276/   7  median +0.0004
+  repeat event: P(A) vs 1[y = 0], all rows
+    lap   rows 32128  freq 0.179  mean p 0.000  Brier 0.1785  | 0.00->0.18(32128)
+    warp  rows 32128  freq 0.179  mean p 0.001  Brier 0.1771  | 0.00->0.18(32074) 0.18->0.86(43) 0.34->0.73(11)
+    mixL  rows 32128  freq 0.179  mean p 0.178  Brier 0.1069  | 0.04->0.05(17044) 0.18->0.16(8682) 0.39->0.39(3137) 0.59->0.57(1913) 0.79->0.75(1014) 0.94->0.95(338)
+    mixW  rows 32128  freq 0.179  mean p 0.178  Brier 0.1069  | 0.04->0.05(17044) 0.18->0.16(8682) 0.39->0.39(3137) 0.59->0.57(1913) 0.79->0.75(1014) 0.94->0.95(338)
+    mixW0 rows 32128  freq 0.179  mean p 0.182  Brier 0.1068  | 0.04->0.05(16907) 0.18->0.16(8604) 0.39->0.38(3100) 0.59->0.57(2142) 0.79->0.75(1028) 0.94->0.93(347)
+    mixWfb rows 32128  freq 0.179  mean p 0.178  Brier 0.1069  | 0.04->0.05(17044) 0.18->0.16(8682) 0.39->0.39(3137) 0.59->0.57(1913) 0.79->0.75(1014) 0.94->0.95(338)
+  Brier W/D/L vs laplace (per-row Brier increments):
+    warp   139/ 360/   3  median +0.0000
+    mixL   141/ 352/   9  median +0.0066
+    mixW   141/ 352/   9  median +0.0066
+    mixW0  140/ 355/   7  median +0.0065
+    mixWfb  141/ 352/   9  median +0.0066
+
+== continuous, FRESH: 661 series
+  log score, increment over laplace (delta x 1):
+    warp   273/ 379/   9  median +0.0865
+    mixL     0/   0/ 661  median -0.0013
+    mixW   251/ 394/  16  median +0.0752
+    mixW0  251/ 394/  16  median +0.0752
+    mixWfb  251/ 394/  16  median +0.0752
+  log score vs warp (R2a_ar):
+    mixL     5/ 358/ 298  median -0.0943
+    mixW     0/   0/ 661  median -0.0013
+    mixW0    0/   0/ 661  median -0.0013
+    mixWfb    0/   0/ 661  median -0.0013
+  mixW vs mixW0: log / on rows where laplace has the atom / CRPS / Brier
+    log        117/ 512/  32  median +0.0000
+    lap-atom     2/   4/   0  median +0.0057
+    crps         5/ 647/   9  median +0.0000
+    brier      112/ 519/  30  median +0.0000
+  mixWfb vs mixW: log / on rows where laplace has the atom / CRPS / Brier
+    log          0/ 661/   0  median +0.0000
+    lap-atom     0/   6/   0  median +0.0000
+    crps         0/ 661/   0  median +0.0000
+    brier        0/ 661/   0  median +0.0000
+  log score summed over all rows (nats; the DM counts treat a tiny constant loss as a loss):
+    warp        +7120.2
+    mixL         -419.0
+    mixW        +6701.4
+    mixW0       +6697.6
+    mixWfb      +6701.4
+  log score on rows where laplace has an atom at 0 (mass >= 1e-3; delta-insensitive):
+    warp     0/   6/   0  median +0.1782
+    mixL     0/   4/   2  median -0.1247
+    mixW     0/   4/   2  median +0.0772
+    mixW0    0/   4/   2  median +0.0951
+    mixWfb    0/   4/   2  median +0.0772
+  log score, delta sensitivity (median of series means, vs laplace):
+    warp  x0.1: +0.0865  x1: +0.0865  x10: +0.0865
+    mixL  x0.1: -0.0013  x1: -0.0013  x10: -0.0012
+    mixW  x0.1: +0.0752  x1: +0.0752  x10: +0.0753
+    mixW0 x0.1: +0.0752  x1: +0.0752  x10: +0.0753
+    mixWfb x0.1: +0.0752  x1: +0.0752  x10: +0.0753
+  CRPS ratio to laplace (median over series of mean CRPS ratio), and W/D/L on CRPS:
+    warp  ratio 0.9403  W/D/L  288/ 372/   1  median +0.0005
+    mixL  ratio 0.9996  W/D/L  277/ 383/   1  median +0.0000
+    mixW  ratio 0.9381  W/D/L  287/ 373/   1  median +0.0005
+    mixW0 ratio 0.9381  W/D/L  287/ 373/   1  median +0.0005
+    mixWfb ratio 0.9381  W/D/L  287/ 373/   1  median +0.0005
+  repeat event: P(A) vs 1[y = 0], all rows
+    lap   rows 42304  freq 0.000  mean p 0.000  Brier 0.0000  | 0.00->0.00(42304)
+    warp  rows 42304  freq 0.000  mean p 0.000  Brier 0.0000  | 0.00->0.00(42304)
+    mixL  rows 42304  freq 0.000  mean p 0.010  Brier 0.0005  | 0.01->0.00(41979) 0.13->0.00(309) 0.33->0.00(16)
+    mixW  rows 42304  freq 0.000  mean p 0.010  Brier 0.0005  | 0.01->0.00(41979) 0.13->0.00(309) 0.33->0.00(16)
+    mixW0 rows 42304  freq 0.000  mean p 0.010  Brier 0.0005  | 0.01->0.00(41980) 0.14->0.00(306) 0.33->0.00(18)
+    mixWfb rows 42304  freq 0.000  mean p 0.010  Brier 0.0005  | 0.01->0.00(41979) 0.13->0.00(309) 0.33->0.00(16)
+  Brier W/D/L vs laplace (per-row Brier increments):
+    warp    29/ 189/ 443  median -0.0000
+    mixL     0/   4/ 657  median -0.0000
+    mixW     0/   4/ 657  median -0.0000
+    mixW0    0/   4/ 657  median -0.0000
+    mixWfb    0/   4/ 657  median -0.0000
+
+[mix] done (4466s)
